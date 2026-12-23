@@ -1,2 +1,10 @@
-# Auto detect text files and perform LF normalization
+# Text files get LF line ends.
 * text=auto
+
+# Kept byte for byte: checked against a sha256, or recorded from a server.
+third_party/** -text
+tests/listings/** -text
+tests/fuzz/seeds/** -text
+
+*.png binary
+*.elf binary

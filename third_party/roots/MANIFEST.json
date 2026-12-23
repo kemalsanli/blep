@@ -1,0 +1,10 @@
+{
+ "name": "Mozilla root certificates, as extracted by the curl project",
+ "file": "cacert.pem",
+ "source": "https://curl.se/ca/cacert.pem",
+ "sha256": "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12",
+ "date": "2026-12-03",
+ "fetched": "2026-12-20",
+ "certificates": 113,
+ "license": "MPL-2.0"
+}

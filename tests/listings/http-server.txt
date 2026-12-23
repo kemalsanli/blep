@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width">
+    <title>Index of /</title>
+    <style>a { color: red }</style>
+  </head>
+  <body>
+<h1>Index of /</h1>
+<table><tr><td><i class="icon icon-_blank"></i></td><td class="perms"><code>(drwxr-xr-x)</code></td><td class="last-modified">23-Dec-2026 22:32</td><td class="file-size"><code></code></td><td class="display-name"><a href="./PS4%20Games%20%26%20more/">PS4 Games &#x26; more/</a></td></tr>
+<tr><td><i class="icon icon-_blank"></i></td><td class="perms"><code>(drwxr-xr-x)</code></td><td class="last-modified">23-Dec-2026 22:32</td><td class="file-size"><code></code></td><td class="display-name"><a href="./T%C3%BCrk%C3%A7e/">T&#xFC;rk&#xE7;e/</a></td></tr>
+<tr><td><i class="icon icon-_page"></i></td><td class="perms"><code>(-rw-r--r--)</code></td><td class="last-modified">23-Dec-2026 22:32</td><td class="file-size"><code>12B</code></td><td class="display-name"><a href="./A%20%26%20B%20%3C1%3E%20%232%20100%25.pkg">A &#x26; B &#x3C;1&#x3E; #2 100%.pkg</a></td></tr>
+<tr><td><i class="icon icon-_page"></i></td><td class="perms"><code>(-rw-r--r--)</code></td><td class="last-modified">23-Dec-2026 22:32</td><td class="file-size"><code>12B</code></td><td class="display-name"><a href="./a-very-long-name-that-servers-cut-in-their-listing-because-it-does-not-fit-in-the-column-v1.02.pkg">a-very-long-name-that-servers-cut-in-their-listing-because-it-does-not-fit-in-the-column-v1.02.pkg</a></td></tr>
+<tr><td><i class="icon icon-_page"></i></td><td class="perms"><code>(-rw-------)</code></td><td class="last-modified">23-Dec-2026 22:32</td><td class="file-size"><code>3.0G</code></td><td class="display-name"><a href="./big.pkg">big.pkg</a></td></tr>
+<tr><td><i class="icon icon-_page"></i></td><td class="perms"><code>(-rw-r--r--)</code></td><td class="last-modified">23-Dec-2026 22:32</td><td class="file-size"><code>12B</code></td><td class="display-name"><a href="./%C3%87ok%20g%C3%BCzel%20oyun.pkg">&#xC7;ok g&#xFC;zel oyun.pkg</a></td></tr>
+<tr><td><i class="icon icon-_page"></i></td><td class="perms"><code>(-rw-r--r--)</code></td><td class="last-modified">23-Dec-2026 22:32</td><td class="file-size"><code>12B</code></td><td class="display-name"><a href="./Game%20One.pkg">Game One.pkg</a></td></tr>
+<tr><td><i class="icon icon-png"></i></td><td class="perms"><code>(-rw-r--r--)</code></td><td class="last-modified">23-Dec-2026 22:32</td><td class="file-size"><code>12B</code></td><td class="display-name"><a href="./Game%20One.png">Game One.png</a></td></tr>
+<tr><td><i class="icon icon-_page"></i></td><td class="perms"><code>(-rw-r--r--)</code></td><td class="last-modified">23-Dec-2026 22:32</td><td class="file-size"><code>12B</code></td><td class="display-name"><a href="./it's%2050%25%20%22off%22.pkg">it&#x27;s 50% &#x22;off&#x22;.pkg</a></td></tr>
+<tr><td><i class="icon icon-txt"></i></td><td class="perms"><code>(-rw-r--r--)</code></td><td class="last-modified">23-Dec-2026 22:32</td><td class="file-size"><code>12B</code></td><td class="display-name"><a href="./notes.txt">notes.txt</a></td></tr>
+<tr><td><i class="icon icon-_page"></i></td><td class="perms"><code>(-rw-r--r--)</code></td><td class="last-modified">23-Dec-2026 22:32</td><td class="file-size"><code>12B</code></td><td class="display-name"><a href="./UPPER.PKG">UPPER.PKG</a></td></tr>
+</table>
+<br><address>Node.js v26.13.0/ <a href="https://github.com/http-party/http-server">http-server</a> server running @ 127.0.0.1:8805</address>
+</body></html>

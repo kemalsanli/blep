@@ -1,0 +1,9 @@
+/build/
+/blep.elf
+/release/
+.DS_Store
+/blep-host
+__pycache__/
+.remember/
+/blep-host.dSYM/
+/.playwright-mcp/

@@ -1,0 +1,2108 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "blep",
+    "version": "1",
+    "summary": "Install a PKG on a jailbroken PS5 from a link.",
+    "description": "blep runs on the console and listens on TCP port 2537. Give it a link to a .pkg file; it checks the link and hands it to the console's own installer, which downloads and installs the package. The same port also accepts plain link lines (echo URL | nc <console> 2537). Every response allows any origin (CORS), except those about the owner's file server (/api/library). There is no authentication: anyone on the local network can send links. Human documentation: docs/API.md, docs/INTEGRATION.md, docs/LIBRARY.md and docs/STANDARD.md in the blep repository.",
+    "license": {
+      "name": "GPL-3.0-or-later",
+      "identifier": "GPL-3.0-or-later"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://{console}:2537",
+      "variables": {
+        "console": {
+          "default": "192.168.1.50",
+          "description": "The console's address on the local network."
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/api": {
+      "get": {
+        "operationId": "getInfo",
+        "summary": "Find out whether blep runs here, and which features it has.",
+        "responses": {
+          "200": {
+            "description": "blep is running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Info"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/install": {
+      "post": {
+        "operationId": "install",
+        "summary": "Send one or more links to install.",
+        "description": "Each link is checked before the installer gets it: the server must answer, the file must start like a PS4 or PS5 package, and it must fit in the free space. The answer comes after every link has been checked. A link that is still in progress is not added twice. At most 16 links per request.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallRequest"
+              },
+              "examples": {
+                "one": {
+                  "value": {
+                    "url": "http://nas.local/PS5/game.pkg",
+                    "name": "My Game",
+                    "icon": "http://nas.local/PS5/game.png"
+                  }
+                },
+                "several": {
+                  "value": {
+                    "urls": [
+                      "http://nas.local/PS5/a.pkg",
+                      "http://nas.local/PS5/b.pkg"
+                    ]
+                  }
+                }
+              }
+            },
+            "text/plain": {
+              "schema": {
+                "type": "string",
+                "description": "Links, one per line."
+              },
+              "example": "http://nas.local/PS5/game.pkg"
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "description": "Links; repeat for several."
+                  },
+                  "uri": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "description": "Another name for url."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "For the first link."
+                  },
+                  "icon": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "For the first link."
+                  },
+                  "notify": {
+                    "enum": [
+                      "1"
+                    ],
+                    "description": "Show a refused link on the TV."
+                  }
+                },
+                "description": "Fields in any order; at least one url or uri."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "At least one link was accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No link was accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is larger than 64 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "installFromUrl",
+        "summary": "Install from a URL, for callers that can only load one (an <img> on an https page, a QR code).",
+        "description": "The fields of a form body, in the query. With as=image (or an Accept header starting with image/) the answer is an image: a 1x1 SVG when a link was taken, status 400 when not, and a refusal is also shown on the TV.",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": false,
+            "description": "A link to install. Repeat it for several (up to 16). Encode it; one sent as it is (starting with http:// or https://) is taken without decoding, and breaks only at an & of its own.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uri"
+              }
+            },
+            "style": "form",
+            "explode": true
+          },
+          {
+            "name": "uri",
+            "in": "query",
+            "required": false,
+            "description": "Another name for url (elfldr's).",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uri"
+              }
+            },
+            "style": "form",
+            "explode": true
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Name for the first link."
+          },
+          {
+            "name": "icon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cover image URL for the first link."
+          },
+          {
+            "name": "as",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "image"
+              ]
+            },
+            "description": "image: answer as an image."
+          },
+          {
+            "name": "notify",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "1: show a refused link on the TV."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "At least one link was accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallResponse"
+                }
+              },
+              "image/svg+xml": {}
+            }
+          },
+          "400": {
+            "description": "No link was accepted (with as=image: a plain-text body).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              },
+              "text/plain": {}
+            }
+          },
+          "403": {
+            "description": "blep itself asked: a link that it followed led back here. Nothing is installed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs": {
+      "get": {
+        "operationId": "listJobs",
+        "summary": "The last 32 jobs, newest first.",
+        "responses": {
+          "200": {
+            "description": "The jobs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Job"
+                      }
+                    }
+                  },
+                  "required": [
+                    "jobs"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{id}": {
+      "get": {
+        "operationId": "getJob",
+        "summary": "One job, to follow its progress.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The job.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such job (never existed, or dropped from the list).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cancel": {
+      "post": {
+        "operationId": "cancelJob",
+        "summary": "End a job at any stage. It stays in the list as failed, with cancelled true.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancelled, or being cancelled while the installer still looks at the link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No job id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such job is in progress.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The console's installer did not let go of it; cancel it under Downloads.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clear": {
+      "post": {
+        "operationId": "clearFinished",
+        "summary": "Remove finished jobs (done, handed, failed) from the list.",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/space": {
+      "get": {
+        "operationId": "getSpace",
+        "summary": "The most free space among the places the console installs to.",
+        "responses": {
+          "200": {
+            "description": "Free space.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Space"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The free space could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fast": {
+      "get": {
+        "operationId": "getFast",
+        "summary": "What the fast relay is doing: its links, windows and memory.",
+        "responses": {
+          "200": {
+            "description": "The fast relay's state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fast"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/clock": {
+      "get": {
+        "operationId": "getClock",
+        "summary": "The last check of the console's clock against NTP servers.",
+        "description": "Shortly after it starts and then every 6 hours (10 minutes after a check no server answered), blep asks time.cloudflare.com, time.google.com and pool.ntp.org in that order over SNTP, takes the first valid answer and sets the console's clock when it is 2 seconds or more off. Every fix is also shown once on the TV.",
+        "responses": {
+          "200": {
+            "description": "The last check.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Clock"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/log": {
+      "get": {
+        "operationId": "getLog",
+        "summary": "A short record of what happened: starts, downloads and how they ended, errors.",
+        "description": "Kept on the console's disk, 64 KiB at most, so it outlives a crash of the console. No whole links, no keys. Times are UTC.",
+        "responses": {
+          "200": {
+            "description": "One line per event.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another site's page (code library).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/openapi.json": {
+      "get": {
+        "operationId": "getOpenApi",
+        "summary": "This document.",
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1 document.",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/install": {
+      "get": {
+        "operationId": "installPage",
+        "summary": "A page that installs the given links after one tap.",
+        "description": "Link to this page from anywhere (a chat, a shortcut, a page on https): it works in every browser because it is a plain navigation. It installs the given links at once, with no confirmation, and follows their jobs; a reload shows the jobs and never installs again. Its script starts the install, so link previewers that do not run scripts never install anything.",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uri"
+              },
+              "maxItems": 16
+            },
+            "style": "form",
+            "explode": true,
+            "description": "Link(s) to install; repeat for several. All of them install."
+          },
+          {
+            "name": "uri",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "The same as url (elfldr's name for it)."
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Name shown on the page and on the console (one link only)."
+          },
+          {
+            "name": "icon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "Cover image for the console's Downloads list (one link only)."
+          },
+          {
+            "name": "job",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Job id(s), comma-separated: show their progress instead."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML page.",
+            "content": {
+              "text/html": {}
+            }
+          }
+        }
+      }
+    },
+    "/": {
+      "get": {
+        "operationId": "homePage",
+        "summary": "The web page: paste links, see the jobs.",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Pre-fills the link box."
+          },
+          {
+            "name": "uri",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "elfldr's shape (GET /?uri=<link>): installs the link and answers like GET /api/install, whose other fields it takes too (name, icon, as, notify). A browser opening it as a page (Accept: text/html) is sent to /install?uri=<link> instead."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The HTML page; with uri, the install answer as JSON.",
+            "content": {
+              "text/html": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallResponse"
+                }
+              },
+              "image/svg+xml": {}
+            }
+          },
+          "303": {
+            "description": "With uri, for a browser: Location is /install?uri=<link>, which installs it once and shows the progress."
+          },
+          "400": {
+            "description": "With uri: the link was refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              },
+              "text/plain": {}
+            }
+          }
+        }
+      }
+    },
+    "/blep.js": {
+      "get": {
+        "operationId": "buttonScript",
+        "summary": "A script that adds Install on PS5 buttons next to .pkg links on any page and shows progress in place.",
+        "responses": {
+          "200": {
+            "description": "JavaScript (ES5).",
+            "content": {
+              "text/javascript": {}
+            }
+          }
+        }
+      }
+    },
+    "/cover/{content_id}.png": {
+      "get": {
+        "operationId": "cover",
+        "summary": "A package's own picture, as a job's cover names it. blep keeps the last 8.",
+        "parameters": [
+          {
+            "name": "content_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PNG image.",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
+            "description": "blep has no such picture (any more).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/favicon.svg": {
+      "get": {
+        "operationId": "favicon",
+        "summary": "blep's logo. A page that can load it as an image knows that blep runs, also from https pages that may not call the API.",
+        "responses": {
+          "200": {
+            "description": "SVG image.",
+            "content": {
+              "image/svg+xml": {}
+            }
+          }
+        }
+      }
+    },
+    "/api/debrid": {
+      "get": {
+        "operationId": "getDebrid",
+        "summary": "The debrid settings (never the token).",
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Debrid"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "setDebrid",
+        "summary": "Check a Real-Debrid API token with Real-Debrid and keep it on the console; an empty token removes it.",
+        "description": "Once set, links whose host Real-Debrid handles go to it first, and the direct link it answers with is checked and installed. Other links never go to Real-Debrid.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "service": {
+                    "const": "real-debrid"
+                  },
+                  "token": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Kept (or removed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Debrid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Real-Debrid refused the token, or it could not be checked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tile": {
+      "get": {
+        "operationId": "getTile",
+        "summary": "Whether blep's tile is in the console's Media tab.",
+        "responses": {
+          "200": {
+            "description": "The tile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tile"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addTile",
+        "summary": "Add blep's tile to the console's Media tab.",
+        "description": "The tile opens blep's page in the console's browser. It does not start blep. Again, or for a tile of another version, it is brought up to date. It is deleted on the home screen.",
+        "responses": {
+          "200": {
+            "description": "The tile is there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tile"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The console refused it, or its files could not be written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library": {
+      "get": {
+        "operationId": "getLibrary",
+        "summary": "The file server that the page /library shows.",
+        "responses": {
+          "200": {
+            "description": "The setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Library"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another site's page (code library). Only blep's own pages, and programs, get an answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "setLibrary",
+        "summary": "Set or remove the file server.",
+        "description": "blep asks the server for its list first and keeps the address only when that worked. blep comes without any address.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "The folder, as a browser opens it, or a JSON list. A missing http:// is added. Empty: remove it.",
+                    "examples": [
+                      "http://nas.local/games/"
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "A name for it, up to 63 bytes. Default: the server's.",
+                    "examples": [
+                      "My games"
+                    ]
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It is kept (or removed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Library"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The address cannot be used (code library); error says why. The earlier address stays.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another site's page (code library). Only blep's own pages, and programs, get an answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The setting could not be saved on the console (code library).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The file server gave no list; error says why. The earlier address stays.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "blep is asking the file server too many things already; try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/list": {
+      "get": {
+        "operationId": "listLibrary",
+        "summary": "What is in one folder of the file server.",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": false,
+            "description": "A folder's path from an earlier list. Empty: the first folder.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a folder of the file server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another site's page (code library). Only blep's own pages, and programs, get an answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No file server is set (code library_unset).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The file server gave no list; error says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "blep is asking the file server too many things already; try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/title": {
+      "get": {
+        "operationId": "libraryTitle",
+        "summary": "What a package on the file server says of itself.",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "description": "A package's url from the list.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its name, or an empty one when it does not say or could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "content_id": {
+                      "type": "string"
+                    },
+                    "icon": {
+                      "type": "boolean",
+                      "description": "/api/library/cover has its picture."
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "name",
+                    "content_id",
+                    "icon"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not on the file server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another site's page (code library). Only blep's own pages, and programs, get an answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy; try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No file server is set (code library_unset).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/cover": {
+      "get": {
+        "operationId": "libraryCover",
+        "summary": "The picture inside a package on the file server.",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "description": "A package's url from the list.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PNG image.",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "400": {
+            "description": "Not on the file server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another site's page (code library). Only blep's own pages, and programs, get an answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It has no picture or could not be read (code library), or no file server is set (library_unset).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Busy; try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library/tile": {
+      "post": {
+        "operationId": "addLibraryTile",
+        "summary": "Add the file server's tile to the console's Media tab.",
+        "description": "The tile carries the server's name and opens /library in the console's browser. It is deleted on the home screen.",
+        "responses": {
+          "200": {
+            "description": "The tile is there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Library"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another site's page (code library). Only blep's own pages, and programs, get an answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No file server is set (code library_unset).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The console refused it (code tile).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library": {
+      "get": {
+        "operationId": "libraryPage",
+        "summary": "The page of the file server's folders and packages.",
+        "responses": {
+          "200": {
+            "description": "HTML page.",
+            "content": {
+              "text/html": {}
+            }
+          }
+        }
+      }
+    },
+    "/api/browser": {
+      "get": {
+        "operationId": "getBrowser",
+        "summary": "The switch for the console's browser, and what it did.",
+        "responses": {
+          "200": {
+            "description": "The switch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Browser"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "setBrowser",
+        "summary": "Switch the change to the console's browser on or off.",
+        "description": "On firmware 5.50 and earlier the browser's JavaScript engine writes the Error.stack line of a function without a name as url:line:col. While this is on, blep changes two bytes in the memory of each of the browser's web processes, so that it writes @url:line:col, as WebKit has since February 2021. Off puts the two bytes back. The setting is kept when blep starts again.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "on"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Switched and saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Browser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body has no \"on\" that is true or false.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This firmware's browser does not need it, or the setting could not be saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Info": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "const": "blep"
+          },
+          "version": {
+            "type": "string",
+            "examples": [
+              "0.8.0"
+            ]
+          },
+          "api": {
+            "type": "integer",
+            "description": "Changes only when a change breaks clients.",
+            "const": 1
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "blep's address for other devices on the network; null without a network.",
+            "examples": [
+              "http://192.168.1.50:2537"
+            ]
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "install-page",
+                "job",
+                "error-codes",
+                "icon",
+                "openapi",
+                "blep-js",
+                "notify",
+                "get-install",
+                "favicon",
+                "debrid",
+                "verified-tls",
+                "fast-relay",
+                "clock-sync",
+                "browser-fix",
+                "captcha",
+                "cancel",
+                "media-tile",
+                "installed",
+                "titles",
+                "library",
+                "log"
+              ]
+            }
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "api"
+        ]
+      },
+      "InstallRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "One link (http:// or https://)."
+          },
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "maxItems": 16
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "Same as urls; the shape flatz's Remote Package Installer clients send."
+          },
+          "name": {
+            "type": "string",
+            "description": "Shown on the console and in the job list; applies to url only. Default: the file name."
+          },
+          "icon": {
+            "type": "string",
+            "format": "uri",
+            "description": "Cover image the console's Downloads list shows; applies to url only. Without it the package's own picture is used."
+          },
+          "route": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "relay"
+            ],
+            "description": "Leave out to let blep choose: relay for links with a query or a redirect, and for Real-Debrid links for which the fast relay has a window; direct otherwise. A link sent with relay is never handed back to the installer."
+          },
+          "check": {
+            "type": "boolean",
+            "default": true,
+            "description": "false skips the check (and redirect detection)."
+          },
+          "notify": {
+            "type": "boolean",
+            "default": false,
+            "description": "true also shows a refused link on the TV, for senders that cannot show it themselves."
+          }
+        }
+      },
+      "InstallResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "The accepted jobs."
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Result"
+            },
+            "description": "One entry per link, in the order sent."
+          },
+          "error": {
+            "type": "string",
+            "description": "The first refusal's reason, when some links were refused."
+          },
+          "code": {
+            "$ref": "#/components/schemas/Code"
+          },
+          "status": {
+            "description": "The link server's HTTP status for the first refusal (code http_status). In the Remote Package Installer shape (a body with \"packages\") it is instead the string \"success\", and that refusal's status stays in its result.",
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "const": "success"
+              }
+            ]
+          },
+          "needed": {
+            "type": "integer"
+          },
+          "free": {
+            "type": "integer"
+          },
+          "task_id": {
+            "type": "integer",
+            "description": "Only for a body with \"packages\": the first accepted job, as senders written for the Remote Package Installer expect."
+          }
+        },
+        "required": [
+          "ok",
+          "ids",
+          "results"
+        ]
+      },
+      "Result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "duplicate": {
+                "const": true,
+                "description": "The link was still in progress; id is that job."
+              },
+              "size": {
+                "type": "integer",
+                "description": "Package size in bytes, when the server said."
+              }
+            },
+            "required": [
+              "id"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "code": {
+                "$ref": "#/components/schemas/Code"
+              },
+              "status": {
+                "type": "integer",
+                "description": "With code http_status."
+              },
+              "needed": {
+                "type": "integer",
+                "description": "With code no_space: bytes needed."
+              },
+              "free": {
+                "type": "integer",
+                "description": "With code no_space: bytes free."
+              }
+            },
+            "required": [
+              "error",
+              "code"
+            ]
+          }
+        ]
+      },
+      "Refusal": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": false
+          },
+          "error": {
+            "type": "string",
+            "description": "The reason, in English, for people."
+          },
+          "code": {
+            "$ref": "#/components/schemas/Code"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "needed": {
+            "type": "integer"
+          },
+          "free": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "error"
+        ]
+      },
+      "Code": {
+        "type": "string",
+        "description": "Why a request was refused, for programs: bad_url (not an http/https link, too long, or blep itself), bad_request (no link, bad route or icon), unreachable (connection failed), http_status (the server answered an error; see status), not_package (not a PS4/PS5 package), no_space (see needed and free), too_many (16 links per request, or 32 jobs in progress), not_found (no such job), debrid (the link could not be resolved through Real-Debrid, or the token was not kept; error says why), installer (the console's installer did not let go of a package that is to be cancelled), tile (the tile could not be added to the Media tab; error says why), library (the file server gave no list, or another site's page asked; error says why), library_unset (no file server is set), browser (the switch for the console's browser could not be set; error says why).",
+        "enum": [
+          "bad_url",
+          "bad_request",
+          "unreachable",
+          "http_status",
+          "not_package",
+          "no_space",
+          "too_many",
+          "not_found",
+          "debrid",
+          "installer",
+          "tile",
+          "library",
+          "library_unset",
+          "browser"
+        ]
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "relay"
+            ]
+          },
+          "fast": {
+            "type": "string",
+            "enum": [
+              "window",
+              "plain"
+            ],
+            "description": "Only with route relay, while blep's fast relay answers the installer: what served the relay's last request of a mebibyte or more for the job, window (blocks fetched ahead on several connections into a bounded amount of RAM) or plain (one connection of blep's own per request). Absent when the legacy relay answers, or after the link was handed back to the installer."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "captcha",
+              "waiting",
+              "queued",
+              "starting",
+              "downloading",
+              "installing",
+              "done",
+              "handed",
+              "failed"
+            ],
+            "description": "done, handed and failed are final. captcha: the link is behind a check that the user must pass in the console's browser; message says what is awaited. waiting: blep has the link, but the server with the file is too busy (HTTP 503) and is asked again; the user has nothing to do. handed: the installer stopped reporting the package before blep saw it finish; check Downloads on the console."
+          },
+          "content_id": {
+            "type": "string",
+            "examples": [
+              "EP0001-PPSA00001_00-0000000000000001"
+            ]
+          },
+          "system": {
+            "type": "string",
+            "description": "The installer's own status word: transferring, promoting, playable, error, none."
+          },
+          "done": {
+            "type": "integer",
+            "description": "Bytes downloaded."
+          },
+          "total": {
+            "type": "integer",
+            "description": "Package size in bytes, 0 while unknown."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The installer's error code as 0x…, or null."
+          },
+          "cover": {
+            "type": "string",
+            "description": "The package's own picture, a path on blep. Only when blep read one.",
+            "examples": [
+              "/cover/EP0001-PPSA00001_00-0000000000000001.png"
+            ]
+          },
+          "installed": {
+            "type": "boolean",
+            "description": "Only on a done job, once the console was asked: whether it still has the title. false: the user deleted it; offer the package again."
+          },
+          "cancelled": {
+            "const": true,
+            "description": "Only on a failed job that was ended with /api/cancel."
+          },
+          "message": {
+            "type": "string",
+            "description": "A reason or a hint, for people."
+          },
+          "created": {
+            "type": "integer",
+            "description": "Unix time, by the console's clock."
+          },
+          "debrid": {
+            "const": true,
+            "description": "Installed through Real-Debrid; url is the hoster link that was sent."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "route",
+          "state",
+          "done",
+          "total"
+        ]
+      },
+      "Space": {
+        "type": "object",
+        "properties": {
+          "free": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string",
+            "examples": [
+              "/user"
+            ]
+          }
+        },
+        "required": [
+          "free",
+          "total",
+          "path"
+        ]
+      },
+      "Debrid": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "service": {
+            "const": "real-debrid"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "user": {
+            "type": "string",
+            "description": "The Real-Debrid account, when configured."
+          },
+          "premium": {
+            "type": "boolean",
+            "description": "When configured: most hosters need a premium account."
+          },
+          "tls": {
+            "enum": [
+              "verified",
+              "unavailable"
+            ],
+            "description": "verified: calls to Real-Debrid go over TLS with the certificate checked against blep's built-in roots. unavailable: blep's TLS client cannot be used on this console, and Real-Debrid is not called at all."
+          },
+          "tls_reason": {
+            "type": "string",
+            "description": "With tls unavailable: why."
+          }
+        },
+        "required": [
+          "ok",
+          "service",
+          "configured"
+        ],
+        "description": "Never contains the token."
+      },
+      "Fast": {
+        "type": "object",
+        "description": "What the fast relay holds right now. Diagnostic; fields may be added.",
+        "properties": {
+          "fast": {
+            "type": "object",
+            "properties": {
+              "windows": {
+                "type": "integer",
+                "description": "Windows that exist (at most 4 serve links)."
+              },
+              "workers": {
+                "type": "integer",
+                "description": "Worker threads of all windows."
+              },
+              "connections": {
+                "type": "integer",
+                "description": "Connections the windows have open to servers (at most 12)."
+              },
+              "mapped": {
+                "type": "integer",
+                "description": "Bytes of RAM the windows hold."
+              },
+              "reserved": {
+                "type": "integer",
+                "description": "Bytes of block buffers mapped or being mapped or given back at this moment, over all windows; never above 216 MiB."
+              },
+              "cached": {
+                "type": "integer",
+                "description": "Bytes of the small ranges kept per link (at most 256 KiB each link)."
+              },
+              "plain": {
+                "type": "integer",
+                "description": "Plain connections in use (at most 2)."
+              },
+              "handshakes": {
+                "type": "integer"
+              },
+              "handshakes_peak": {
+                "type": "integer"
+              },
+              "links": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "host": {
+                      "type": "string",
+                      "description": "The server's name; never the link."
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "window",
+                        "plain",
+                        "hand-back",
+                        "legacy",
+                        "changed"
+                      ],
+                      "description": "The rung the link is on. changed: the server sent another file than the one the download began with; every request is answered 502 until the job ends."
+                    },
+                    "conns": {
+                      "type": "integer",
+                      "description": "Connections the debrid service allows, 0 when unknown."
+                    },
+                    "plain_bytes": {
+                      "type": "integer"
+                    },
+                    "window_bytes": {
+                      "type": "integer"
+                    },
+                    "window": {
+                      "type": "object",
+                      "description": "The link's window, while it has one: state, block size, slots, workers and counters."
+                    },
+                    "hand_back": {
+                      "type": "boolean",
+                      "description": "Whether the link may be given back to the installer with a 302."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "fast"
+        ]
+      },
+      "Clock": {
+        "type": "object",
+        "description": "Every field is null (set false) until the first check is over.",
+        "properties": {
+          "checked": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "When the last check ended, in seconds since 1970, by the console's clock after it."
+          },
+          "server": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The server whose answer was used; null when none answered.",
+            "examples": [
+              "time.cloudflare.com"
+            ]
+          },
+          "offset_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How far the true time was ahead of the console's clock, in milliseconds: negative when the clock was fast. Null when no server answered."
+          },
+          "set": {
+            "type": "boolean",
+            "description": "The last check set the clock (it was 2 seconds or more off)."
+          },
+          "offset_after_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "With set: the offset when the same server was asked again, two seconds later; null when it was not set or that answer did not come."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why no server answered (each server's reason), why the clock could not be set, or that it was set but is still 2 seconds or more off; null when none of these."
+          }
+        },
+        "required": [
+          "checked",
+          "server",
+          "offset_ms",
+          "set",
+          "offset_after_ms",
+          "error"
+        ]
+      },
+      "Tile": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "added": {
+            "type": "boolean",
+            "description": "false when the tile's files are not there, or are those of another version."
+          }
+        },
+        "required": [
+          "ok",
+          "added"
+        ]
+      },
+      "Library": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "set": {
+            "type": "boolean",
+            "description": "false: no file server is set, and the other fields are missing."
+          },
+          "url": {
+            "type": "string",
+            "description": "Its first folder, or a JSON list."
+          },
+          "name": {
+            "type": "string"
+          },
+          "tile": {
+            "type": "boolean",
+            "description": "Its tile is in the Media tab, under this name."
+          },
+          "folders": {
+            "type": "integer",
+            "description": "Only after setting it: how many its list has."
+          },
+          "packages": {
+            "type": "integer",
+            "description": "Only after setting it."
+          }
+        },
+        "required": [
+          "ok",
+          "set"
+        ]
+      },
+      "LibraryList": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "name": {
+            "type": "string",
+            "description": "The file server's name."
+          },
+          "path": {
+            "type": "string",
+            "description": "The folder's path, as asked for."
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string",
+                  "description": "For path of the next call."
+                },
+                "title": {
+                  "type": "string",
+                  "description": "Only when the server's JSON has one."
+                }
+              },
+              "required": [
+                "name",
+                "path"
+              ]
+            }
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "The file's name."
+                },
+                "url": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer",
+                  "description": "Bytes; from HTML it can be rounded. Missing when the server does not tell."
+                },
+                "icon": {
+                  "type": "string",
+                  "description": "A picture on the server."
+                },
+                "title": {
+                  "type": "string",
+                  "description": "Only when the server's JSON has one."
+                }
+              },
+              "required": [
+                "name",
+                "url"
+              ]
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "The folder has more than blep reads."
+          }
+        },
+        "required": [
+          "ok",
+          "name",
+          "path",
+          "folders",
+          "packages",
+          "truncated"
+        ]
+      },
+      "Browser": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "needed": {
+            "type": "boolean",
+            "description": "false on firmware 6.00 and later, whose browser already writes the newer form."
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "off",
+              "restoring",
+              "waiting",
+              "active",
+              "unsupported",
+              "failed",
+              "not-needed"
+            ],
+            "description": "restoring: off, but an open web process still has the change, because it could not be changed back; that is tried again until it ends. waiting: on, and no web process is open. active: the open ones have the change. unsupported: the engine is not known, and was left alone. failed: a web process could not be changed."
+          },
+          "engine": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The firmwares that ship the engine that was recognized, \"found by search\", or null before one was seen."
+          },
+          "changed": {
+            "type": "integer",
+            "description": "Web processes this blep changed since it started."
+          },
+          "unsupported": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "needed",
+          "on",
+          "state",
+          "engine",
+          "changed",
+          "unsupported",
+          "failed"
+        ]
+      }
+    }
+  }
+}
