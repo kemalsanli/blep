@@ -20,6 +20,7 @@ import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "tools")]
+import runner  # noqa: E402
 import check_standard as check  # noqa: E402
 from test_library import Setup  # noqa: E402
 
@@ -96,18 +97,26 @@ def test_blep_follows(s):
 
 def test_the_example_follows(s):
     module = example()
-    module.install.__globals__["install"] = slowly(module.install)
+    slowly(module)
     with serving(module.Handler) as base, serving(Files, pages={}) as files:
         broken, lines = run("installer", base, files + "/game.pkg")
         expect(broken, {"I-11": "should"}, lines)
         assert any(n["rule"] == "I-10" and n["result"] == "ok" for n in lines), lines
 
 
-def slowly(install):
+def slowly(module):
+    """Its install begins when the job was asked for: the check sends the link again before that."""
+    asked, install, do_get = threading.Event(), module.install, module.Handler.do_GET
+
     def slow(job):
-        time.sleep(0.5)
+        asked.wait(30)
         install(job)
-    return slow
+
+    def get(self):
+        do_get(self)
+        if module.jobs and self.path.startswith(JOBS + "/"):
+            asked.set()
+    module.install, module.Handler.do_GET = slow, get
 
 
 def broken_installer(change=None, take=None, headers=None, hide=None):
@@ -116,7 +125,7 @@ def broken_installer(change=None, take=None, headers=None, hide=None):
     module = example()
     if take:
         module.take = take(module)
-    module.install = slowly(module.install)
+    slowly(module)
 
     class Broken(module.Handler):
         def answer(self, status, value=None):
@@ -447,23 +456,14 @@ def test_the_rules_are_in_the_document(s):
 
 
 def main():
-    failed = ran = 0
-    for name, fn in list(globals().items()):
-        if not name.startswith("test_") or (len(sys.argv) > 2 and sys.argv[2] not in name):
-            continue
-        ran += 1
+    def once(test):
         s = Setup(os.path.abspath(sys.argv[1]))
         try:
-            fn(s)
-            print("ok  ", name)
-        except Exception as e:  # noqa: BLE001
-            failed += 1
-            print("FAIL", name, type(e).__name__, e)
+            test(s)
         finally:
             s.close()
-    print(f"{ran - failed}/{ran} passed")
-    sys.exit(1 if failed or not ran else 0)
+    return runner.run(runner.tests_in(globals(), sys.argv[2:]), once)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

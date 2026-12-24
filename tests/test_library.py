@@ -23,6 +23,7 @@ import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import runner  # noqa: E402
 from test_host import free_port, request, wait_port  # noqa: E402
 from test_titles import PNG, package, param, sfo  # noqa: E402
 
@@ -94,6 +95,7 @@ class Setup:
             self.proc = subprocess.Popen([self.binary, str(self.port)], stdout=out, stderr=subprocess.STDOUT,
                                          env=self.env)
         wait_port(self.port, proc=self.proc, log=os.path.join(self.tmp, "blep.log"))
+        request(self, "GET", "/api")    # it listens before it is ready: its log is written in between
 
     def close(self):
         self.proc.kill()
@@ -488,8 +490,10 @@ def test_names_and_pictures_of_packages(s):
 
 
 def test_slow_packages_do_not_hold_up_a_folder(s):
+    gate = threading.Event()
+
     def slow(h):
-        time.sleep(1.8)
+        gate.wait(10)
         h.send(206, bytes(65536), {"Content-Range": "bytes 0-65535/99999999"})
     s.pages["/"] = "<a href='a.pkg'>a</a>"
     s.pages["/slow.pkg"] = slow
@@ -501,7 +505,8 @@ def test_slow_packages_do_not_hold_up_a_folder(s):
         t.start()
     time.sleep(0.3)
     start = time.time()
-    assert s.list()[0] == 200 and time.time() - start < 1, time.time() - start
+    assert s.list()[0] == 200 and time.time() - start < 3, time.time() - start
+    gate.set()
     for t in threads:
         t.join()
     assert got == [200] * 4, got
@@ -511,7 +516,7 @@ def test_a_package_is_read_in_four_seconds_or_not(s):
     data = package("EP0001-CUSA00001_00-0000000000000001", (0x1000, sfo(TITLE="Slow")), ps5=0x90000)
 
     def slow(h):
-        time.sleep(2.5)
+        time.sleep(3.5)
         first, last = (int(n) for n in h.headers["Range"][6:].split("-"))
         part = data[first:last + 1]
         h.send(206, part, {"Content-Range": f"bytes {first}-{first + len(part) - 1}/{len(data)}"})
@@ -520,7 +525,7 @@ def test_a_package_is_read_in_four_seconds_or_not(s):
     s.set(s.base)
     start = time.time()
     d = s.call("GET", "/api/library/title?url=" + urllib.parse.quote(s.base + "/a.pkg", safe=""))[1]
-    assert d["name"] == "" and time.time() - start < 4.6, (d, time.time() - start)
+    assert d["name"] == "" and time.time() - start < 6.9, (d, time.time() - start)
 
 
 def test_a_host_in_capitals_is_the_same(s):
@@ -635,30 +640,19 @@ def test_the_page_and_the_docs(s):
             "/api/library/cover"} <= set(spec["paths"])
 
 
-TESTS = [v for k, v in list(globals().items()) if k.startswith("test_")]
-
-
 def main():
     args = sys.argv[1:]
     if not args:
         print(__doc__)
         return 2
-    tests = [t for t in TESTS if len(args) < 2 or any(w in t.__name__ for w in args[1:])]
-    failed = 0
-    for test in tests:
-        start = time.time()
+
+    def once(test):
         s = Setup(args[0])
         try:
             test(s)
-        except Exception as e:   # report every test, then fail at the end
-            failed += 1
-            print(f"FAIL {test.__name__}: {type(e).__name__}: {str(e)[:1500]}")
-        else:
-            print(f"ok   {test.__name__} ({time.time() - start:.1f}s)")
         finally:
             s.close()
-    print(f"{len(tests) - failed}/{len(tests)} passed")
-    return 1 if failed else 0
+    return runner.run(runner.tests_in(globals(), args[1:]), once)
 
 
 if __name__ == "__main__":

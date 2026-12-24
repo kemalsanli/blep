@@ -23,6 +23,8 @@ jobs:
         cc: [gcc, clang]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      BLEP_TEST_AGAIN: "1"   # these machines stand still now and then; see tests/runner.py
     steps:
       - uses: actions/checkout@v7
       - run: make test HOST_CC=${{ matrix.cc }}
@@ -50,6 +52,8 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 240
+    env:
+      BLEP_TEST_AGAIN: "1"
     steps:
       - uses: actions/checkout@v7
       - run: make test

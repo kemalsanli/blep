@@ -25,6 +25,7 @@ import time
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import runner  # noqa: E402
 from test_host import free_port, request, wait_port  # noqa: E402
 
 PKG = b"\x7fCNT" + os.urandom(3 * 1024 * 1024 + 77)
@@ -39,9 +40,9 @@ class Hoster:
         self.busy = {}        # page id -> how many requests still get a 503
         self.nosize = set()   # page ids whose size the storage does not tell
         self.pad = 0          # so many bytes more in the site's answers
-        self.fails = {}       # page id -> statuses of its next answers; 0: cut
+        self.fails = {}       # page id -> statuses of its next answers; 0: cut, None: right
         self.gone = set()     # links that answer 404
-        self.slow = set()     # page ids sent at about 1 MB/s
+        self.slow = set()     # page ids sent at about 250 KB/s, until they are taken out
         self.asked = []       # (method, path)
         hoster = self
 
@@ -86,8 +87,9 @@ class Hoster:
                     status = hoster.fails[parts[2]].pop(0)
                     if status:
                         return self.answer(status, b"error")
-                    self.close_connection = True
-                    return None
+                    if status is not None:
+                        self.close_connection = True
+                        return None
                 if hoster.busy.get(parts[2], 0) > 0:
                     hoster.busy[parts[2]] -= 1
                     return self.answer(503, b"SlowDown")
@@ -110,7 +112,8 @@ class Hoster:
                 try:
                     for at in range(first, last + 1, 50000):
                         self.wfile.write(data[at:min(at + 50000, last + 1)])
-                        time.sleep(0.05)
+                        if parts[2] in hoster.slow:
+                            time.sleep(0.2)
                 except OSError:
                     hoster.asked.append(("CUT", self.path))
                     self.close_connection = True
@@ -296,12 +299,9 @@ def test_busy_storage(h, c):
     check, the probe and the installer's requests alike."""
     fid = h.add("busy.pkg")
     c.pass_check(h.link(fid))
-    h.busy[fid] = 3
+    h.fails[fid] = [503] * 3 + [None] + [503] * 3       # the check; then the title and the installer
     jid = c.install(h.page(fid))[1]["ids"][0]
-    c.wait(lambda: h.busy[fid] == 0)
-    h.busy[fid] = 3
-    c.wait(lambda: h.busy[fid] == 0)
-    assert c.wait(finished(c, jid), 40)["state"] == "done"
+    assert c.wait(finished(c, jid), 40)["state"] == "done" and not h.fails[fid], h.fails[fid]
 
 
 def test_storage_busy_for_long(h, c):
@@ -587,7 +587,7 @@ def test_cancelled_before_the_page_is_up(h, binary):
             time.sleep(after)
             assert c.cancel(jid)[0] == 200
             time.sleep(4)
-            assert c.open_page() is None, after
+            c.wait(lambda: c.open_page() is None)
     finally:
         c.close()
 
@@ -777,6 +777,7 @@ def test_cancel_refused(h, binary):
         c.wait(lambda: 0 < c.job(jid)["done"] < len(PKG) // 2)
         status, res = c.cancel(jid)
         assert status == 409 and res["code"] == "installer" and "Downloads" in res["error"], res
+        h.slow.discard(fid)             # the rest comes at once
         job = c.wait(finished(c, jid))
         assert job["state"] == "done" and "cancelled" not in job, job
     finally:
@@ -816,31 +817,21 @@ def test_features_are_named(h, c):
 
 
 def main():
-    binary = sys.argv[1]
-    failed = ran = 0
-    for name, fn in list(globals().items()):
-        if not name.startswith("test_") or (len(sys.argv) > 2 and sys.argv[2] not in name):
-            continue
+    def once(test):
         h = Hoster()
-        ran += 1
         c = None
         try:
-            if "binary" in fn.__code__.co_varnames[:fn.__code__.co_argcount]:
-                fn(h, binary)
+            if "binary" in test.__code__.co_varnames[:test.__code__.co_argcount]:
+                test(h, sys.argv[1])
             else:
-                c = Console(binary, h)
-                fn(h, c)
-            print("ok  ", name)
-        except Exception as e:  # noqa: BLE001
-            failed += 1
-            print("FAIL", name, type(e).__name__, e)
+                c = Console(sys.argv[1], h)
+                test(h, c)
         finally:
             if c:
                 c.close()
             h.server.shutdown()
-    print(f"{ran - failed}/{ran} passed")
-    sys.exit(1 if failed or not ran else 0)
+    return runner.run(runner.tests_in(globals(), sys.argv[2:]), once)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

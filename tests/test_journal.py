@@ -15,6 +15,7 @@ import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import runner  # noqa: E402
 from test_host import request  # noqa: E402
 from test_library import Setup  # noqa: E402
 from test_titles import package, param  # noqa: E402
@@ -43,9 +44,8 @@ def wait(s, job, *states):
     end = time.time() + 20
     while time.time() < end:
         got = s.call("GET", f"/api/jobs/{job}")[1]
-        if got["state"] in states:
-            time.sleep(0.7)     # written by the next look at the jobs
-            return got
+        if got["state"] in states and any(line.startswith(f"job {job} ") for line in text(s)):
+            return got          # its line is written by the next look at the jobs
         time.sleep(0.05)
     raise AssertionError(got)
 
@@ -168,29 +168,19 @@ def test_other_sites_cannot_read_it(s):
     assert urllib.parse.urlparse(s.base).hostname not in request(s, "GET", "/api")[2].decode().split("features")[1]
 
 
-TESTS = [v for k, v in list(globals().items()) if k.startswith("test_")]
-
-
 def main():
     args = sys.argv[1:]
     if not args:
         print(__doc__)
         return 2
-    tests = [t for t in TESTS if len(args) < 2 or any(w in t.__name__ for w in args[1:])]
-    failed = 0
-    for test in tests:
+
+    def once(test):
         s = Setup(args[0], BLEP_DOWNLOAD_MS="0")
         try:
             test(s)
-        except Exception as e:   # report every test, then fail at the end
-            failed += 1
-            print(f"FAIL {test.__name__}: {type(e).__name__}: {str(e)[:1200]}")
-        else:
-            print(f"ok   {test.__name__}")
         finally:
             s.close()
-    print(f"{len(tests) - failed}/{len(tests)} passed")
-    return 1 if failed else 0
+    return runner.run(runner.tests_in(globals(), args[1:]), once)
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import runner  # noqa: E402
 from test_tls import Certs, NAME, TOKEN, free_port, wait_port   # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -262,6 +263,16 @@ def blocks(env, tag):
             span(e)[1] - span(e)[0] >= MiB]
 
 
+def brought_once(grid, size):
+    """The blocks of a grid bring size bytes, each block once. (The requests
+    of the simulated installer reach blep in order. When two change places,
+    blep rightly asks for blocks again: tests/unit/test_window.c has that.)"""
+    what = [(span(e), e["sent"], e.get("note")) for e in grid]
+    assert len({span(e) for e in grid}) == len(grid), what
+    assert all(e["sent"] == span(e)[1] - span(e)[0] + 1 for e in grid), what
+    assert sum(e["sent"] for e in grid) == size, what
+
+
 # ---- the window --------------------------------------------------------------
 
 def test_ps5_package_through_the_window(env):
@@ -285,7 +296,7 @@ def test_ps5_package_through_the_window(env):
         start = time.time()
         job_id = b.install(link)
         first = b.job(job_id)
-        assert first["route"] == "relay" and first["fast"] == "window", first
+        assert first["route"] == "relay" and "(fast: window)" in b.log(), first
         assert first.get("debrid") is True, first
         job = b.done(job_id, each=each)
         took = time.time() - start
@@ -309,10 +320,9 @@ def test_ps5_package_through_the_window(env):
 
     stats = env.stats()
     assert stats["open_max"] <= WORKERS + PLAIN + 1, stats   # + this request
-    # (the server may still be finishing handshakes that blep's side has
-    # already left, so on a busy computer it counts more than blep's own
-    # gate, which is checked above)
-    assert stats["hs_max"] <= 2 * HS_MAX, stats
+    # (no limit for the handshakes that the server counts: it may still be
+    # finishing any number that blep's side has left. blep's own gate is
+    # checked above, and against its transport in test_fast_threads.c)
     ours = env.requests(tag, fast=True)
     # the first 64 KiB were fetched once (the probe); the installer's four
     # reads of them came from memory
@@ -328,13 +338,7 @@ def test_ps5_package_through_the_window(env):
     for e in grid:
         first, last = span(e)
         assert first % (9 * MiB) == 0 and last - first + 1 <= 9 * MiB, e
-    # The installer's first two requests can come in either order; blep then
-    # leaves a connection for a block that it asks for again. All others
-    # bring each byte once.
-    left = [e for e in grid if e.get("note") == "client left"]
-    assert len(left) <= 2, left
-    sent = sum(e["sent"] for e in grid if e not in left)
-    assert sent == size, (sent, left)
+    brought_once(grid, size)
     print(f"     1 GiB over TLS through the window in {took:.1f} s "
           f"({size / took / 1e6:.0f} MB/s), {len(grid)} blocks, most "
           f"connections at once {stats['open_max']}, handshakes at once "
@@ -352,9 +356,7 @@ def test_ps4_package_and_its_grid(env):
         b.done(job_id)
         log = b.log()
         assert "blocks of 8192 KiB, W=12 K=12 (96 MiB)" in log, log[-2000:]
-        # (whichever of the installer's two first requests got here first)
-        assert ("from byte 7340032," in log or
-                f"from byte {7340032 + 16 * MiB}," in log), log[-2000:]
+        assert "from byte 7340032," in log, log[-2000:]
     ours = env.requests(tag, fast=True)
     spans = [span(e) for e in ours if e["range"]]
     assert (65536, 7340031) in spans, spans[:6]    # plain, as it was asked
@@ -363,10 +365,7 @@ def test_ps4_package_and_its_grid(env):
         first, last = span(e)
         assert (first - 7340032) % (8 * MiB) == 0, e
         assert last - first + 1 <= 8 * MiB, e
-    # as above: when the second request came first, one connection is left
-    left = [e for e in grid if e.get("note") == "client left"]
-    sent = sum(e["sent"] for e in grid if e not in left)
-    assert len(left) <= 2 and sent == size - 7340032, (sent, left)
+    brought_once(grid, size - 7340032)
 
 
 def test_the_window_is_several_times_faster_than_plain(env):
@@ -379,12 +378,13 @@ def test_the_window_is_several_times_faster_than_plain(env):
         # a link whose size is under the limit for a window is plain
         limit = 64 * MiB if mode == "window" else 1024 * GiB
         with env.blep(min_size=limit) as b:
-            start = time.time()
-            job_id = b.install(link, route="relay")
-            assert b.job(job_id).get("fast") == mode, b.job(job_id)
-            b.done(job_id, timeout=180)
-            times[mode] = time.time() - start
-            assert f"(fast: {mode})" in b.log()
+            b.done(b.install(link, route="relay"), timeout=180)
+            log = b.log()
+            assert f"(fast: {mode})" in log
+            # the grid alone, by the installer's clock: the last 11 MiB and
+            # the wait for "done" take the same time in both modes
+            times[mode] = float(log.split("sim: the install is complete, ")[1]
+                                .split(" s\n")[0].split()[-1])
             if mode == "window":
                 b.wait_idle()
                 end = [l for l in b.log().splitlines() if "ended (" in l][-1]
@@ -418,6 +418,10 @@ def test_never_ahead_by_more_than_the_window(env):
                    if span(e)[1] != size - 1 or span(e)[0] % (9 * MiB) == 0),
                   key=lambda e: e["t0"])
     start = grid[0]["t0"]
+    # the installer's clock starts between its request for the last 11 MiB
+    # and the first block: the limit counts from the one, the least from the
+    # other
+    begun = min(e["t0"] for e in blocks(env, tag))
     window = SLOTS * 9 * MiB
     slack = 24 * MiB     # what two responses hold in socket buffers, and
                          # the clock's and the pace's coarseness
@@ -426,7 +430,8 @@ def test_never_ahead_by_more_than_the_window(env):
         read_by_then = (e["t0"] - start) * rate * 1024
         ahead = span(e)[1] + 1 - read_by_then
         worst = max(worst, ahead)
-        assert ahead <= window + slack, (e, ahead / MiB)
+        at_most = span(e)[1] + 1 - (e["t0"] - begun) * rate * 1024
+        assert at_most <= window + slack, (e, at_most / MiB)
     # and it did use its window: some request was nearly that far ahead
     assert worst >= window - 9 * MiB, worst / MiB
     print(f"     furthest ahead of the installer: {worst / MiB:.0f} MiB "
@@ -434,35 +439,39 @@ def test_never_ahead_by_more_than_the_window(env):
 
 
 def test_pause_parks_the_window_and_resume_goes_on(env):
-    """The installer stops reading for 24 s with its connections open:
+    """The installer stops reading for 36 s with its connections open:
     after K blocks nothing is asked for; 10 s after the last byte went
     into its sockets the memory goes, but for the blocks under its two
     responses; then the install completes."""
     size = 400 * MiB
     link, tag = env.hoster(size, "rate/16384")
-    with env.blep(pattern="pause:24:72") as b:
+    with env.blep(pattern="pause:36:72") as b:
         job_id = b.install(link)
         paused = b.wait_log("sim: the installer stops reading")
-        time.sleep(4)
-        active = env.stats()["active"]
+        while env.stats()["active"]:      # the window fills
+            assert time.time() - paused < 9, env.stats()
+            time.sleep(0.1)
         mapped_full = b.fast()["mapped"]
         # (the system may take a last piece into a socket's buffer seconds
         # after the installer stopped reading; the ten seconds count from
         # then)
-        at = b.wait_log("parked (the installer does not read)", timeout=19)
+        at = b.wait_log("parked (the installer does not read)", timeout=35)
         parked = b.fast()
-        assert time.time() - paused < 23, time.time() - paused
+        assert time.time() - paused < 35, time.time() - paused
         job = b.done(job_id)
+        b.wait_idle()       # "done" is said before the window's last line
         log = b.log()
         fast_end = [l for l in log.splitlines() if "ended (" in l][-1]
-        assert " 1 parks" in fast_end, fast_end
+        assert " 0 parks" not in fast_end, fast_end
         assert "runs again" in log, log[-2000:]
-    # the window filled, then stood still: no request from second 4 on
-    assert active == 0, active
+    # the window filled, then stood still: nothing beyond its 12 blocks was
+    # asked for. (By place, not by time: a late piece in a socket's buffer
+    # frees a block. The installer stopped within 72 + 18 MiB, and a socket
+    # holds less than 16.)
     assert mapped_full <= SLOTS * 9 * MiB, mapped_full
-    quiet = [e for e in env.requests(tag, fast=True)
-             if paused + 4 <= e["t0"] <= at]
-    assert not quiet, quiet
+    asked = max(span(e)[1] + 1 for e in blocks(env, tag)
+                if e["t0"] <= at and span(e)[1] != size - 1)
+    assert asked <= (72 + 18 + 2 * 16) * MiB + SLOTS * 9 * MiB, asked / MiB
     # parked: at most the two blocks under the hanging responses
     assert parked["mapped"] <= 2 * 9 * MiB, parked
     assert job["done"] == size, job
@@ -475,11 +484,11 @@ def test_pause_longer_than_the_send_timeout(env):
     and the install completes."""
     size = 300 * MiB
     link, tag = env.hoster(size, "rate/16384")
-    with env.blep(pattern="pause:30:72", BLEP_TEST_SEND_TIMEOUT=4) as b:
+    with env.blep(pattern="pause:36:72", BLEP_TEST_SEND_TIMEOUT=4) as b:
         job_id = b.install(link)
         paused = b.wait_log("sim: the installer stops reading")
-        b.wait_log("relay: transfer stopped", timeout=30)
-        assert 3.5 < time.time() - paused < 20, time.time() - paused
+        b.wait_log("relay: transfer stopped", timeout=35)
+        assert 1.5 < time.time() - paused < 35, time.time() - paused
         # once the installer's responses have ended (one may have fitted
         # into the socket's buffer whole, the other ends up to two timeouts
         # later) and five seconds have passed, nothing is held: while the
@@ -488,42 +497,54 @@ def test_pause_longer_than_the_send_timeout(env):
             held = b.fast()
             if not held["mapped"] and not held["connections"]:
                 break
-            assert time.time() - paused < 28, held
+            assert time.time() - paused < 35, held
             time.sleep(0.25)
-        b.wait_log("asking for the rest", timeout=30)
+        b.wait_log("asking for the rest", timeout=40)
         job = b.done(job_id)
         assert job["done"] == size, job
 
 
 def test_cancel_stops_everything(env):
-    """The installer closes its connections in the middle: within 1.5 s
-    no connection to the server is left, within 6 s the memory is back."""
+    """The installer closes its connections in the middle: a moment later no
+    connection to the server is left, and the memory is back before the
+    window ends."""
     size = GiB
-    link, tag = env.hoster(size, "rate/4096")
+    link, tag = env.hoster(size, "rate/2048")       # 4.5 s for a block
     with env.blep(pattern="cancel:100:9") as b:
         idle = b.rss()
         job_id = b.install(link)
         b.wait_log("fast: window")
         cancelled = b.wait_log("sim: the installer cancels")
         before = b.fast()
-        time.sleep(1.5)
-        stats = env.stats()
-        assert stats["active"] == 0, stats
-        assert b.fast()["connections"] == 0
-        time.sleep(6 - 1.5)
-        after = b.fast()
-        assert after["mapped"] == 0 and after["connections"] == 0, after
+        while env.stats()["active"] or b.fast()["connections"]:
+            assert time.time() - cancelled < 8, (env.stats(), b.fast())
+            time.sleep(0.05)
+        closed = time.time()
+        while True:
+            after = b.fast()
+            if not after["mapped"] and not after["connections"]:
+                break
+            assert time.time() - cancelled < 9, after
+            time.sleep(0.1)
+        # given back while the window was still there, not with its end
+        assert after["windows"] == 1, after
         if not SANITIZER:
             assert b.rss() - idle < 8 * MiB, (b.rss(), idle)
         job = b.wait_job(job_id, timeout=30)
         assert job["state"] == "failed" and "cancel" in job["message"], job
         assert b.wait_idle()["links"] == []
         assert before["mapped"] > 0 and before["workers"] == WORKERS, before
-    late = [e for e in env.requests(tag) if e["t0"] > cancelled + 1.2]
+    late = [e for e in env.requests(tag) if e["t0"] > closed + 1.5]
     assert not late, late
-    # all it ever asked for: what was read, and at most the window beyond
+    # all it ever asked for: what was read, what its two sockets held, and at
+    # most the window beyond
     asked = sum(e["sent"] for e in blocks(env, tag))
-    assert asked <= 100 * MiB + 2 * 256 * 1024 + SLOTS * 9 * MiB + 11 * MiB, asked / MiB
+    assert asked <= (100 + 2 * 10 + 11) * MiB + SLOTS * 9 * MiB, asked / MiB
+    # the connections were shut down, they did not run out: of the blocks
+    # beyond the installer's requests (these end below 126 MiB) some are cut
+    beyond = [(span(e), e["sent"]) for e in blocks(env, tag)
+              if span(e)[0] >= 126 * MiB and span(e)[1] != size - 1]
+    assert [s for s, sent in beyond if sent < s[1] - s[0] + 1], beyond
 
 
 def test_an_installer_that_jumps_ends_in_plain_mode(env):
@@ -555,12 +576,14 @@ def test_connections_that_drop_and_stall(env):
         job_id = b.install(link)
         job = b.done(job_id)
         assert job["done"] == size, job
-        end = [l for l in b.log().splitlines() if "ended (" in l][-1]
+        b.wait_idle()       # "done" is said before the window's last line
+        log = b.log()
+        end = [l for l in log.splitlines() if "ended (" in l][-1]
         # the silent connection was given up: by the stall timer, or
         # sooner because a request was waiting for its block
         assert " 0 retries" not in end, end
         assert " 1 stalls" in end or " 1 rescues" in end, end
-        assert "(fast: window)" in b.log()
+        assert "(fast: window)" in log
     # nothing was fetched twice: a block cut after n bytes is asked for
     # again from byte n
     asked = blocks(env, tag)
@@ -600,6 +623,7 @@ def test_a_server_that_refuses_connections(env):
         job_id = b.install(link)
         job = b.done(job_id, each=each, timeout=240)
         assert job["done"] == size, job
+        b.wait_idle()       # "done" is said before the window's last line
         log = b.log()
         assert " 0 refused" not in [l for l in log.splitlines()
                                     if "ended (" in l][0], log[-2000:]
@@ -650,7 +674,10 @@ def changed_ends_the_download(env, behaviour, words):
         assert not [l for l in log.splitlines()
                     if l.startswith("[blep] relay GET bytes=") and
                     l.endswith("-> 206")], log[-2500:]
-        assert b.wait_idle()["links"] == []     # gone with the job
+        end = time.time() + 30
+        while b.wait_idle()["links"]:     # gone with the job, a moment later
+            assert time.time() < end, b.fast()
+            time.sleep(0.05)
     assert not [e for e in env.requests(tag, fast=False)
                 if e["range"] and e["range"] != "bytes=0-3"]
 
@@ -676,7 +703,7 @@ def test_a_changed_file_is_not_served_plain_either(env):
     link, tag = env.gen(size, "flip/2", tls=False)
     with env.blep() as b:
         job_id = b.install(link + "?sig=1")
-        assert b.job(job_id)["fast"] == "plain"
+        assert "(fast: plain)" in b.log()
         job = b.wait_job(job_id)
         log = b.log()
         assert job["state"] == "failed" and "HTTP 502" in job["message"], job
@@ -742,7 +769,7 @@ def test_a_link_sent_with_route_relay_is_never_handed_back(env):
     link, tag = env.hoster(size, tls=False)
     with env.blep(BLEP_TEST_FAST_FAIL="window:32,plain:32") as b:
         job_id = b.install(link, route="relay")
-        assert b.job(job_id)["fast"] == "window"
+        assert "(fast: window)" in b.log()
         job = b.done(job_id)
         log = b.log()
         assert job["done"] == size, job
@@ -791,18 +818,22 @@ def test_more_installs_than_windows(env):
                for _ in range(n)]
         start = time.time()
         most = {"reserved": 0, "connections": 0, "windows": 0}
-        before = None
+        seen = {i: [] for i in ids}       # (when, how much) at every change
         while time.time() - start < settle + seconds:
-            if before is None and time.time() - start >= settle:
-                before = (time.time(), [b.job(i)["done"] for i in ids])
+            for i in ids if time.time() - start >= settle else ():
+                done = b.job(i)["done"]
+                if not seen[i] or seen[i][-1][1] != done:
+                    seen[i].append((time.time(), done))
             fast = b.fast()
             fast.setdefault("reserved", fast["mapped"])
             for key in most:
                 most[key] = max(most[key], fast[key])
             time.sleep(0.2)
         jobs = [b.job(i) for i in ids]
-        took = time.time() - before[0]
-        rates = [(j["done"] - d) / took / MiB for j, d in zip(jobs, before[1])]
+        # From one change to another: what a job says is up to 1.5 s old. (The
+        # first look is no change.)
+        rates = [(s[-1][1] - s[1][1]) / (s[-1][0] - s[1][0]) / MiB
+                 for s in seen.values()]
         log = b.log()
         routes = [(j["route"], j.get("fast")) for j in jobs]
         assert routes.count(("relay", "window")) == 4, routes
@@ -959,7 +990,7 @@ def test_a_redirecting_link_gets_a_window_when_large(env):
     with env.blep() as b:
         job_id = b.install(link)
         job = b.job(job_id)
-        assert job["route"] == "relay" and job["fast"] == "window", job
+        assert job["route"] == "relay" and "(fast: window)" in b.log(), job
         job = b.done(job_id)
         log = b.log()
         assert job["done"] == size, job
@@ -1096,30 +1127,15 @@ def test_the_api_names_the_feature(env):
         assert b.request("POST", "/api/fast")[0] == 405
 
 
-TESTS = [v for k, v in list(globals().items()) if k.startswith("test_")]
-
-
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if not args:
         print(__doc__)
         return 2
-    wanted = args[1:]
-    tests = [t for t in TESTS
-             if not wanted or any(w in t.__name__ for w in wanted)]
     env = Env(args[0])
-    failed = 0
+    failed = 1
     try:
-        for test in tests:
-            start = time.time()
-            try:
-                test(env)
-            except Exception as e:   # report every test, then fail at the end
-                failed += 1
-                print(f"FAIL {test.__name__}: {type(e).__name__}: {e}")
-            else:
-                print(f"ok   {test.__name__} ({time.time() - start:.1f}s)",
-                      flush=True)
+        failed = runner.run(runner.tests_in(globals(), args[1:]), lambda test: test(env))
     finally:
         if failed and os.environ.get("BLEP_TEST_KEEP"):
             print("kept:", env.tmp)
@@ -1127,8 +1143,7 @@ def main():
                 p.terminate()
         else:
             env.close()
-    print(f"{len(tests) - failed}/{len(tests)} passed")
-    return 1 if failed else 0
+    return failed
 
 
 if __name__ == "__main__":

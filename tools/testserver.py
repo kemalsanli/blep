@@ -240,6 +240,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_rd(self, status, obj):
         body = json.dumps(obj).replace("/", "\\/").encode()
+        self.record(status, "debrid")   # first: whoever has the answer finds it in the log
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         if getattr(self.server, "chunked", False):
@@ -257,7 +258,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
-        self.record(status, "debrid")
 
     def rd_account(self):
         auth = self.headers.get("Authorization", "")

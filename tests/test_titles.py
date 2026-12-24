@@ -13,6 +13,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import runner  # noqa: E402
 from test_host import Env, api, free_port, request, wait_job, wait_port  # noqa: E402
 
 
@@ -223,21 +224,13 @@ def test_only_finished_jobs_say_it(env):
 
 
 def main():
-    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
-    passed = 0
-    for name, func in tests:
+    def once(test):
         env = Console(sys.argv[1])
-        start = time.time()
         try:
-            func(env)
-            passed += 1
-            print(f"ok   {name} ({time.time() - start:.1f}s)")
-        except Exception as e:  # noqa: BLE001
-            print(f"FAIL {name}: {type(e).__name__}: {e}")
+            test(env)
         finally:
             env.close()
-    print(f"\n{passed}/{len(tests)} passed")
-    return 0 if passed == len(tests) else 1
+    return runner.run(runner.tests_in(globals()), once)
 
 
 if __name__ == "__main__":

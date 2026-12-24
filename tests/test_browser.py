@@ -19,6 +19,7 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import runner  # noqa: E402
 from test_host import free_port, request, wait_port  # noqa: E402
 
 SIGNATURE = bytes.fromhex(
@@ -435,30 +436,22 @@ def test_page_has_the_switch(c):
     assert not re.search(r"=>|\blet\b|\bconst\b|`|\?\.|\?\?", part), part
 
 
-TESTS = [v for k, v in list(globals().items()) if k.startswith("test_")]
-
-
 def main():
     if len(sys.argv) != 2:
         print(__doc__)
         return 2
-    failed = 0
-    for test in TESTS:
+
+    def once(test):
         c = Console(sys.argv[1])
-        start = time.time()
         try:
             test(c)
             assert c.proc.poll() is None, f"blep ended with {c.proc.returncode}"
-        except Exception as e:   # report every test, then fail at the end
-            failed += 1
-            print(f"FAIL {test.__name__}: {type(e).__name__}: {e}")
+        except Exception:
             print(c.text()[-1500:])
-        else:
-            print(f"ok   {test.__name__} ({time.time() - start:.1f}s)")
+            raise
         finally:
             c.close()
-    print(f"{len(TESTS) - failed}/{len(TESTS)} passed")
-    return 1 if failed else 0
+    return runner.run(runner.tests_in(globals()), once)
 
 
 if __name__ == "__main__":

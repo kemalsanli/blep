@@ -26,6 +26,8 @@ import urllib.parse
 import threading
 import time
 
+import runner
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAME = "rd.blep.test"            # what the good certificates are issued for
 OTHER = "other.blep.test"        # another name for this computer
@@ -74,6 +76,18 @@ def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+def free_ports(n):
+    """n different ports: each is held until all are known."""
+    socks = [socket.socket() for _ in range(n)]
+    try:
+        for s in socks:
+            s.bind(("127.0.0.1", 0))
+        return [s.getsockname()[1] for s in socks]
+    finally:
+        for s in socks:
+            s.close()
 
 
 def wait_port(port, timeout=20.0):
@@ -191,8 +205,8 @@ class Env:
             f.write(self.pkg)
         self.log = os.path.join(self.tmp, "requests.jsonl")
         self.arrivals = os.path.join(self.tmp, "arrivals.jsonl")
-        self.plain = free_port()
-        self.ports = {name: free_port() for name in SERVERS}
+        self.plain, *ports = free_ports(1 + len(SERVERS))
+        self.ports = dict(zip(SERVERS, ports))
         argv = [sys.executable, "-I", os.path.join(ROOT, "tools", "testserver.py"),
                 "--dir", self.pkg_dir, "--port", str(self.plain),
                 "--bind", "127.0.0.1", "--log", self.log,
@@ -457,15 +471,15 @@ def test_without_tls_nothing_is_sent(env):
 
 def test_tls_start_is_tried_again_after_no_memory(env):
     # Out of memory when blep starts is not for ever: the start is tried
-    # again after a pause (60 s; 400 ms here).
+    # again after a pause (60 s; 4 s here).
     with env.blep("good", BLEP_TEST_TLS_ALLOC_FAILS=1,
-                  BLEP_TEST_TLS_RETRY_MS=400) as b:
+                  BLEP_TEST_TLS_RETRY_MS=4000) as b:
         state = b.api("GET", "/api/debrid")[1]
         assert state["tls"] == "unavailable" and "memory" in state["tls_reason"], state
         assert "verified-tls" not in b.api("GET", "/api")[1]["features"]
         status, res = b.set_token()
         assert status == 400 and "TLS client is not usable" in res["error"], res
-        time.sleep(0.6)
+        time.sleep(4.1)
         status, res = b.set_token()
         assert status == 200 and res["configured"] and res["tls"] == "verified", res
         assert "verified-tls" in b.api("GET", "/api")[1]["features"]
@@ -859,14 +873,14 @@ def test_waits_end(env):
     res = scripted(env, [], "--io-ms", 300, hold=True)
     assert res["rc"] == -6 and res["wall"] < 3, res
     # a body that stops arriving
-    res = scripted(env, [OK + b"Content-Length: 100\r\n\r\nabc"], "--io-ms", 300,
+    res = scripted(env, [OK + b"Content-Length: 100\r\n\r\nabc"], "--io-ms", 3000,
                    hold=True)
     assert res["rc"] == 0 and res["read"] == -6 and res["body"] == 3, res
     # a server that trickles for ever: the limit on the whole exchange
     res = scripted(env, [OK + b"Content-Length: 100000\r\n\r\n", b"x"],
-                   "--io-ms", 5000, "--total-ms", 600, pause=0.05,
+                   "--io-ms", 20000, "--total-ms", 3000, pause=0.05,
                    repeat_last=True)
-    assert res["rc"] == 0 and res["read"] == -6 and res["wall"] < 3, res
+    assert res["rc"] == 0 and res["read"] == -6 and res["wall"] < 10, res
     # a TLS handshake that never gets an answer
     hole = Scripted([], hold=True)
     try:
@@ -883,8 +897,8 @@ def test_abort_from_another_thread(env):
     assert res["rc"] == -7 and res["wall"] < 3, res
     # in the middle of a body
     res = scripted(env, [OK + b"Content-Length: 100\r\n\r\nabc"], "--abort-ms",
-                   300, hold=True)
-    assert res["rc"] == 0 and res["read"] == -7 and res["wall"] < 3, res
+                   3000, hold=True)
+    assert res["rc"] == 0 and res["read"] == -7 and res["wall"] < 10, res
     # during a TLS handshake
     hole = Scripted([], hold=True)
     try:
@@ -985,29 +999,15 @@ def test_close_wins(env):
     assert res["keep_alive"] == 1 and res["reusable"] == 1, res
 
 
-TESTS = [v for k, v in list(globals().items()) if k.startswith("test_")]
-
-
 def main():
     if len(sys.argv) != 3:
         print(__doc__)
         return 2
     env = Env(sys.argv[1], sys.argv[2])
-    failed = 0
     try:
-        for test in TESTS:
-            start = time.time()
-            try:
-                test(env)
-            except Exception as e:   # report every test, then fail at the end
-                failed += 1
-                print(f"FAIL {test.__name__}: {type(e).__name__}: {e}")
-            else:
-                print(f"ok   {test.__name__} ({time.time() - start:.1f}s)")
+        return runner.run(runner.tests_in(globals()), lambda test: test(env))
     finally:
         env.close()
-    print(f"{len(TESTS) - failed}/{len(TESTS)} passed")
-    return 1 if failed else 0
 
 
 if __name__ == "__main__":

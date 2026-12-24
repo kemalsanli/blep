@@ -20,6 +20,7 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import runner  # noqa: E402
 from test_host import (PKG_SIZE, ROOT, Env, api, free_port, jobs, request,  # noqa: E402
                        wait_job, wait_port)
 
@@ -329,7 +330,7 @@ def test_raw_edge_lines_are_handled(env):
     # CRLF, leading whitespace, NUL inside, a lone 'h', one byte at a time
     assert talk(env, ("  " + BAD_LINK.decode().strip() + "\r\n").encode())[0].startswith(b"ERR ")
     assert talk(env, BAD_LINK[:12] + b"\x00" + BAD_LINK[12:])[0].startswith(b"ERR ")
-    assert talk(env, b"h")[0].startswith(b"ERR ")
+    assert talk(env, b"h", timeout=10.0)[0].startswith(b"ERR ")   # after 2 s of silence
     assert talk(env, [(bytes([b]), 0.01) for b in BAD_LINK])[0].startswith(b"ERR ")
 
 
@@ -523,7 +524,8 @@ def test_full_table_refuses_extra_links_and_recovers(env):
     wait_idle(env)
     accepted, refused = [], []
     for _ in range(3):
-        links = [env.url("f") for _ in range(16)]   # distinct: one job each
+        # distinct: one job each; 8 s long, so none ends while the table fills
+        links = [env.url("rate/2048/gen/16777216") for _ in range(16)]
         status, res = api(env, "POST", "/api/install", "\n".join(links))
         if status == 400:          # every link refused: nothing was added
             refused.append(res.get("error"))
@@ -565,25 +567,14 @@ def test_clear_keeps_active_jobs(env):
         assert wait_job(env, i)["state"] == "done"
 
 
-TESTS = [v for k, v in list(globals().items()) if k.startswith("test_")]
-
-
 def main():
     if len(sys.argv) != 2:
         print(__doc__)
         return 2
     env = Env(sys.argv[1])
-    failed = 0
+    failed = 1
     try:
-        for test in TESTS:
-            start = time.time()
-            try:
-                test(env)
-            except Exception as e:   # report every test, then fail at the end
-                failed += 1
-                print(f"FAIL {test.__name__}: {type(e).__name__}: {e}")
-            else:
-                print(f"ok   {test.__name__} ({time.time() - start:.1f}s)")
+        failed = runner.run(runner.tests_in(globals()), lambda test: test(env))
     finally:
         if failed:
             log = os.path.join(env.tmp, "blep.log")
@@ -591,8 +582,7 @@ def main():
                 print("---- blep log (tail) ----")
                 print(open(log, errors="replace").read()[-2000:])
         env.close()
-    print(f"{len(TESTS) - failed}/{len(TESTS)} passed")
-    return 1 if failed else 0
+    return failed
 
 
 if __name__ == "__main__":

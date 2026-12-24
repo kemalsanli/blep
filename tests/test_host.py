@@ -23,6 +23,8 @@ import tempfile
 import threading
 import time
 
+import runner
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PKG_SIZE = 20 * 1024 * 1024 + 12345   # two 16 MiB chunks, uneven end
 
@@ -235,7 +237,7 @@ def test_raw_returns_quickly(env):
 
 
 def test_same_link_in_progress_is_one_job(env):
-    url = env.url("f")
+    url = env.url("rate/2048/gen/16777216")   # 8 s: still in progress at the second
     first = raw(env, (url + "\n").encode()).split()
     second = raw(env, (url + "\n").encode()).split()
     assert first[0] == "OK" and first == second, (first, second)
@@ -1216,7 +1218,7 @@ class FakeNtp:
     """An SNTP server on UDP. kind says how it answers: "good" with the true
     time plus ahead seconds, "client" in mode 3, "unsynced" with leap
     indicator 3, "stranger" with another request's originate timestamp,
-    "noreceive" without a receive timestamp, "slow" 1.3 s late (as a slow
+    "noreceive" without a receive timestamp, "slow" 1.1 s late (as a slow
     network would), "silent" not at all."""
 
     def __init__(self, kind="good", ahead=100.0):
@@ -1247,7 +1249,7 @@ class FakeNtp:
             elif self.kind == "stranger":
                 origin = os.urandom(8)
             elif self.kind == "slow":
-                time.sleep(1.3)
+                time.sleep(1.1)
             now = time.time() + self.ahead
             received = bytes(8) if self.kind == "noreceive" else ntp_time(now)
             self.sock.sendto(
@@ -1346,9 +1348,10 @@ def test_clock_skips_bad_answers(env):
         for why in ("not a server's answer (mode 3)",
                     "the server is not synchronized",
                     "not an answer to this request",
-                    "the answer has no time",
-                    "the round trip took 13"):
+                    "the answer has no time"):
             assert why in text, (why, text)
+        took = re.search(re.escape(bad[4].name) + r": the round trip took (\d+) ms\n", text)
+        assert took and int(took[1]) > 1000, text
         assert text.count("notify: blep: clock was") == 1, text
         fast = clock_logged(text, r"notify: blep: clock was (\d+) s fast, "
                                   r"set from " + re.escape(good.name) + "\n")
@@ -1387,25 +1390,14 @@ def test_clock_without_an_answer_is_left_alone(env):
     with_clock_servers(env, "blep-clock-none", [closed, silent], run)
 
 
-TESTS = [v for k, v in list(globals().items()) if k.startswith("test_")]
-
-
 def main():
     if len(sys.argv) != 2:
         print(__doc__)
         return 2
     env = Env(sys.argv[1])
-    failed = 0
+    failed = 1
     try:
-        for test in TESTS:
-            start = time.time()
-            try:
-                test(env)
-            except Exception as e:   # report every test, then fail at the end
-                failed += 1
-                print(f"FAIL {test.__name__}: {type(e).__name__}: {e}")
-            else:
-                print(f"ok   {test.__name__} ({time.time() - start:.1f}s)")
+        failed = runner.run(runner.tests_in(globals()), lambda test: test(env))
     finally:
         if failed:
             log = os.path.join(env.tmp, "blep.log")
@@ -1413,8 +1405,7 @@ def main():
                 print("---- blep log (tail) ----")
                 print(open(log, errors="replace").read()[-3000:])
         env.close()
-    print(f"{len(TESTS) - failed}/{len(TESTS)} passed")
-    return 1 if failed else 0
+    return failed
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import runner  # noqa: E402
 from test_library import Setup, free_port, request, wait_port  # noqa: E402
 
 MIB = 1 << 20
@@ -59,8 +60,8 @@ class Native(Setup):
 
 
 def test_paused_and_on_again(s):
-    for route in ("direct", "relay"):
-        jid, _ = s.install("hold:5:8", route, route)
+    for route, hold in (("direct", "hold:5:8"), ("relay", "hold:9:8")):
+        jid, _ = s.install(hold, route, route)
         job = s.until(jid, lambda j: j.get("paused"))
         assert (job["state"], job["system"], job["error"], job["message"]) == ("downloading", "paused", None, ""), job
         assert 8 * MIB <= job["done"] < 48 * MIB, job
@@ -68,7 +69,7 @@ def test_paused_and_on_again(s):
             time.sleep(3)
             fast = s.call("GET", "/api/fast")[1]["fast"]
             assert fast["connections"] == 0 and s.job(jid)["paused"] is True, fast
-        same, d = s.install("hold:5:8", route, route)
+        same, d = s.install(hold, route, route)
         assert same == jid and d["results"][0]["duplicate"] is True, d
         job = s.until(jid, lambda j: "paused" not in j)
         assert job["state"] == "downloading" and job["system"] == "transferring", job
@@ -78,15 +79,16 @@ def test_paused_and_on_again(s):
 
 def test_cancelled_under_downloads(s):
     for route in ("direct", "relay"):
-        jid, _ = s.install("cancel:8:1", route, route, 400 * MIB)
-        s.until(jid, lambda j: j["done"] >= 8 * MIB)
+        before = s.text().count("sim: the installer cancels")
+        jid, _ = s.install("cancel:8:1", route, route, 1024 * MIB)
+        s.until(jid, lambda j: s.text().count("sim: the installer cancels") > before)
         since = time.time()
         job = s.until(jid, lambda j: j["state"] not in ("starting", "downloading"))
         assert time.time() - since < 8, "it takes too long to notice"
         assert job["state"] == "failed" and job["cancelled"] is True and job["error"] is None, job
         assert job["message"] == "cancelled on the console" and "paused" not in job, job
         # the same link is a new install, and not "on its way already"
-        again, d = s.install("cancel:8:1", route, route, 400 * MIB)
+        again, d = s.install("cancel:8:1", route, route, 1024 * MIB)
         assert again != jid and "duplicate" not in d["results"][0], d
         s.until(again, lambda j: j["state"] == "failed")
     assert "install failed" not in s.text()     # the user knows
@@ -113,13 +115,13 @@ def test_the_end_that_is_read_first_is_not_the_end(s):
 
 def test_an_installer_that_says_nothing(s):
     """Then the relay's bytes are the progress."""
-    jid, _ = s.install("mute", "relay")
+    jid, _ = s.install("mute", "relay", size=96 * MIB)
     seen = []
     while not seen or seen[-1]["state"] in ("queued", "starting", "downloading"):
         seen.append(s.job(jid))
         time.sleep(0.1)
     done = [j["done"] for j in seen]
-    assert done == sorted(done) and len(set(done)) >= 8 and done[-1] == 48 * MIB, done
+    assert done == sorted(done) and len(set(done)) >= 8 and done[-1] == 96 * MIB, done
     assert "sim: the install is complete" in s.text()
     assert seen[-1]["state"] == "handed" and seen[-1]["message"].startswith("delivered"), seen[-1]
 
@@ -172,7 +174,7 @@ def test_a_later_install_of_the_same_package(s):
     first, _ = s.install("silent", "direct", "a", 64 * MIB)
     job = s.until(first, lambda j: j["state"] in ("handed", "failed", "done"), 90)
     assert job["state"] == "handed", job
-    second, _ = s.install("cancel:200:1", "direct", "b", 600 * MIB)     # longer than blep's 10 seconds between
+    second, _ = s.install("cancel:200:1", "direct", "b", 1200 * MIB)    # longer than blep's 10 seconds between
     end = time.time() + 40                                              # two questions about an end it did not see
     while s.job(second)["state"] != "failed" and time.time() < end:
         job = s.job(first)
@@ -190,7 +192,7 @@ test_a_later_install_of_the_same_package.env = {"BLEP_SIM_SAME_ID": "1"}
 def test_cancelled_while_another_is_handed_over(s):
     """blep reads the next package's name, from a server that is very slow. It notices when it is back."""
     jid, _ = s.install("cancel:8:1", "direct", size=400 * MIB)
-    s.until(jid, lambda j: j["done"] >= 8 * MIB)
+    s.until(jid, lambda j: "sim: the installer cancels" in s.text())
     status, d = s.call("POST", "/api/install", {
         "url": f"http://127.0.0.1:{s.server_port}/rate/1/gen/{MIB}/next.pkg", "route": "direct"})
     assert status == 200, d
@@ -211,23 +213,14 @@ def test_cancelled_with_blep_while_paused(s):
 
 
 def main():
-    failed = ran = 0
-    for name, fn in list(globals().items()):
-        if not name.startswith("test_") or (len(sys.argv) > 2 and sys.argv[2] not in name):
-            continue
-        ran += 1
-        s = Native(sys.argv[1], **getattr(fn, "env", {}))
+    def once(test):
+        s = Native(sys.argv[1], **getattr(test, "env", {}))
         try:
-            fn(s)
-            print("ok  ", name)
-        except Exception as e:  # noqa: BLE001
-            failed += 1
-            print("FAIL", name, type(e).__name__, e)
+            test(s)
         finally:
             s.close()
-    print(f"{ran - failed}/{ran} passed")
-    sys.exit(1 if failed or not ran else 0)
+    return runner.run(runner.tests_in(globals(), sys.argv[2:]), once)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -15,9 +15,9 @@ import stat
 import subprocess
 import sys
 import tempfile
-import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import runner  # noqa: E402
 from test_host import free_port, request, wait_port  # noqa: E402
 
 ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "tile.png")
@@ -153,25 +153,11 @@ def test_the_api_names_it(binary):
         c.close()
 
 
-TESTS = [v for k, v in list(globals().items()) if k.startswith("test_")]
-
-
 def main():
     if len(sys.argv) != 2:
         print(__doc__)
         return 2
-    failed = 0
-    for test in TESTS:
-        start = time.time()
-        try:
-            test(sys.argv[1])
-        except Exception as e:   # report every test, then fail at the end
-            failed += 1
-            print(f"FAIL {test.__name__}: {type(e).__name__}: {e}")
-        else:
-            print(f"ok   {test.__name__} ({time.time() - start:.1f}s)")
-    print(f"{len(TESTS) - failed}/{len(TESTS)} passed")
-    return 1 if failed else 0
+    return runner.run(runner.tests_in(globals()), lambda test: test(sys.argv[1]))
 
 
 if __name__ == "__main__":

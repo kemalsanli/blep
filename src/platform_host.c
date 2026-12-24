@@ -203,22 +203,26 @@ platform_log(const char *fmt, ...) {
     return;
   }
 
+  flockfile(stderr);     /* a line stays in one piece, whoever else writes */
   fprintf(stderr, "[blep] ");
   va_start(ap, fmt);
   vfprintf(stderr, fmt, ap);
   va_end(ap);
   fprintf(stderr, "\n");
+  funlockfile(stderr);
 }
 
 void
 platform_notify(const char *fmt, ...) {
   va_list ap;
 
+  flockfile(stderr);
   fprintf(stderr, "[blep] notify: ");
   va_start(ap, fmt);
   vfprintf(stderr, fmt, ap);
   va_end(ap);
   fprintf(stderr, "\n");
+  funlockfile(stderr);
 }
 
 
@@ -753,6 +757,8 @@ typedef struct pattern {
   uint64_t total;
   uint64_t grid, body;        /* request length; where the grid starts */
   pthread_mutex_t lock;
+  pthread_mutex_t turn;       /* held from taking a request's number until it
+                                 is answered: they reach the relay in order */
   uint64_t *order;            /* request numbers, in the order asked */
   uint64_t count, taken;
   uint64_t read_bytes;        /* body bytes read, of the grid */
@@ -892,7 +898,8 @@ pattern_hold(lane_t *l) {
 }
 
 /* Reads [first, last] on a lane, as the installer does. 0, or -1 when the
-   install is over (failed or cancelled). */
+   install is over (failed or cancelled). grid: 1 for a request of the grid,
+   2 when the lane holds p->turn as well, which goes back with the answer. */
 static int
 lane_get(lane_t *l, uint64_t first, uint64_t last, int grid) {
   pattern_t *p = l->p;
@@ -903,6 +910,9 @@ lane_get(lane_t *l, uint64_t first, uint64_t last, int grid) {
 
   if(!a) {
     pattern_fail(p, "out of memory");
+    if(grid == 2) {
+      pthread_mutex_unlock(&p->turn);
+    }
     return -1;
   }
   while(pos <= last && !p->failed && !p->cancel) {
@@ -919,6 +929,10 @@ lane_get(lane_t *l, uint64_t first, uint64_t last, int grid) {
              (unsigned long long)pos, (unsigned long long)last);
     rc = http_request(l->h, "GET", l->base, range, NULL, NULL, a, err,
                       sizeof(err));
+    if(grid == 2) {
+      pthread_mutex_unlock(&p->turn);
+      grid = 1;
+    }
     if(!rc && a->status >= 301 && a->status <= 308 && a->location[0]) {
       /* The lane asks the redirect's target from now on. */
       char next[4096];
@@ -981,6 +995,9 @@ lane_get(lane_t *l, uint64_t first, uint64_t last, int grid) {
       usleep(200000);
     }
   }
+  if(grid == 2) {
+    pthread_mutex_unlock(&p->turn);   /* it was over before it asked */
+  }
   free(a);
   return p->failed || p->cancel ? -1 : 0;
 }
@@ -993,9 +1010,11 @@ lane_main(void *arg) {
   for(;;) {
     uint64_t k, first, last;
 
+    pthread_mutex_lock(&p->turn);
     pthread_mutex_lock(&p->lock);
     if(p->taken >= p->count || p->failed || p->cancel) {
       pthread_mutex_unlock(&p->lock);
+      pthread_mutex_unlock(&p->turn);
       break;
     }
     k = p->order[p->taken++];
@@ -1003,7 +1022,7 @@ lane_main(void *arg) {
     first = p->body + k * p->grid;
     last = first + p->grid - 1 < p->total - 1 ? first + p->grid - 1 :
            p->total - 1;
-    if(lane_get(l, first, last, 1)) {
+    if(lane_get(l, first, last, 2)) {
       break;
     }
   }
@@ -1152,6 +1171,7 @@ pattern_main(void *arg) {
   }
   free(p->order);
   pthread_mutex_destroy(&p->lock);
+  pthread_mutex_destroy(&p->turn);
   free(p);
   return NULL;
 }
@@ -1179,6 +1199,7 @@ pattern_for(sim_t *s, const char *name) {
   s->mute = !strcmp(p->kind, "mute");
   p->verify = getenv("BLEP_SIM_VERIFY") != NULL;
   pthread_mutex_init(&p->lock, NULL);
+  pthread_mutex_init(&p->turn, NULL);
   return p;
 }
 

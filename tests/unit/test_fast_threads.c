@@ -235,6 +235,8 @@ typedef struct link_state {
   char url[64];
   pthread_mutex_t lock;
   uint64_t next;                 /* the next request of the grid */
+  int in_order;                  /* a request enters the window before the
+                                    next one is taken */
 } link_state_t;
 
 typedef struct lane {
@@ -261,15 +263,20 @@ relay_main(void *arg) {
     uint64_t a = 0, b = 0, sent;
     fast_info_t info;
     char range[64];
-    int status = 0, mode = 0, complete = 0, rc;
+    int status = 0, mode = 0, complete = 0, held = 0, rc;
 
     if(!rest) {
       pthread_mutex_lock(&l->link->lock);
       first = l->link->next;
       l->link->next += REQUEST;
-      pthread_mutex_unlock(&l->link->lock);
+      if(!(held=l->link->in_order)) {
+        pthread_mutex_unlock(&l->link->lock);
+      }
       last = first + REQUEST - 1;
       if(last >= TOTAL) {
+        if(held) {
+          pthread_mutex_unlock(&l->link->lock);
+        }
         break;
       }
     }
@@ -277,6 +284,9 @@ relay_main(void *arg) {
              (unsigned long long)first, (unsigned long long)last);
     rc = fast_begin(l->link->url, range, 0, NULL, &req, &status, &a, &b,
                     &info, &mode);
+    if(held) {
+      pthread_mutex_unlock(&l->link->lock);
+    }
     if(rc != FAST_OK || !req) {
       break;   /* forgotten, handed back or failed: the round ends */
     }
@@ -417,6 +427,7 @@ run_round(uint64_t seed) {
              (unsigned long long)seed, i);
     pthread_mutex_init(&link[i].lock, NULL);
     link[i].next = (uint64_t)rnd(&rng, 8) * REQUEST;
+    link[i].in_order = 0;
     CHECK(!fast_test_link(link[i].url, TOTAL, 13, FAST_MODE_WINDOW));
   }
   memset(lane, 0, sizeof(lane));
@@ -516,6 +527,7 @@ run_whole(void) {
   snprintf(link.url, sizeof(link.url), "http://test/whole");
   pthread_mutex_init(&link.lock, NULL);
   link.next = 0;
+  link.in_order = 1;   /* else blocks are rightly fetched twice now and then */
   CHECK(!fast_test_link(link.url, TOTAL, 13, FAST_MODE_WINDOW));
   memset(lane, 0, sizeof(lane));
   for(i = 0; i < LANES; i++) {

@@ -16,6 +16,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tools"))
+import runner  # noqa: E402
 import release  # noqa: E402
 
 LOG = """# Changes
@@ -97,26 +98,20 @@ def test_the_last_one_out_may_be_older():
 
 
 def main():
-    failed = 0
-    tests = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
     real = release.ROOT
-    for name, fn in tests:
+
+    def once(test):
         release.ROOT = tempfile.mkdtemp(prefix="blep-release-")
         try:
             with open(os.path.join(release.ROOT, "CHANGELOG.md"), "w", encoding="utf-8") as f:
                 f.write(LOG)
             shutil.copy(os.path.join(real, "icons.json"), release.ROOT)
             shutil.copytree(os.path.join(real, "web"), os.path.join(release.ROOT, "web"))
-            fn()
-            print("ok  ", name)
-        except (Exception, SystemExit) as e:  # noqa: BLE001
-            failed += 1
-            print("FAIL", name, type(e).__name__, e)
+            test()
         finally:
             shutil.rmtree(release.ROOT, ignore_errors=True)
-    print(f"{len(tests) - failed}/{len(tests)} passed")
-    sys.exit(1 if failed else 0)
+    return runner.run(runner.tests_in(globals()), once)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
