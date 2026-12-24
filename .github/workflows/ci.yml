@@ -1,0 +1,56 @@
+# Every push to main and every pull request: the tests on Linux, the console's
+# build and the website. Once a week, or by hand: macOS and the sanitizers. They
+# take long, and GitHub often has no macOS machine free: a job that waits for one
+# for 15 minutes counts as failed.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test HOST_CC=${{ matrix.cc }}
+  elf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
+      LLVM_CONFIG: /usr/lib/llvm-23/bin/llvm-config
+    steps:
+      - uses: actions/checkout@v7
+      - run: tools/ci_toolchain.sh
+      - run: make release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: blep-elf
+          path: release/*.elf
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: tools/ci_site.sh build/site
+  macos:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test
+      - run: make sanitize

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/kemalsanli/blep/main/docs/list.schema.json",
+  "$comment": "Copyright (C) 2026 Kemal Sanlı. SPDX-License-Identifier: MIT",
+  "title": "A folder's list, blep standard version 1",
+  "description": "What a file server answers for a folder (docs/STANDARD.md, section 3). Fields that are not named here are allowed and ignored. docs/LIBRARY.md has other names that readers understand as well.",
+  "oneOf": [
+    { "$ref": "#/$defs/entries" },
+    { "type": "object", "required": ["entries"], "properties": { "entries": { "$ref": "#/$defs/entries" } } }
+  ],
+  "$defs": {
+    "entries": { "type": "array", "items": { "$ref": "#/$defs/entry" } },
+    "entry": {
+      "type": "object",
+      "anyOf": [{ "required": ["name"] }, { "required": ["url"] }],
+      "properties": {
+        "name": {
+          "type": "string", "minLength": 1,
+          "description": "The file's name as it is, not encoded. Without url it is also its address, next to the list."
+        },
+        "url": { "type": "string", "minLength": 1, "description": "The address, absolute or relative to the list." },
+        "title": { "type": "string", "description": "The name to show. Without it, the one inside the package." },
+        "icon": { "type": "string", "description": "A picture's address (PNG, JPEG or WebP), absolute or relative." },
+        "size": { "type": "integer", "minimum": 0, "description": "Bytes." },
+        "dir": { "type": "boolean", "description": "true: a folder." }
+      }
+    }
+  }
+}

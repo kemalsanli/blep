@@ -1,0 +1,57 @@
+# https://kemalsanli.github.io/blep: made from docs/ and site/ on main, kept on
+# the branch gh-pages. Do not change that branch by hand.
+#
+# Once, by the owner: Settings > Pages > Deploy from a branch > gh-pages, / (root).
+name: pages
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", "site/**", "tools/site.py", "tools/ci_site.sh", "web/blep.svg", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: pages
+  cancel-in-progress: true     # the newest wins
+jobs:
+  site:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: tools/ci_site.sh build/site
+      - name: Put it on gh-pages
+        id: put
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch -q --depth 1 origin gh-pages; then
+            git worktree add -q -B gh-pages build/pages origin/gh-pages
+          else
+            git worktree add -q --orphan -b gh-pages build/pages
+          fi
+          cd build/pages
+          git rm -rfq --ignore-unmatch .
+          cp -R ../site/. .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The website is up to date." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git commit -q -m "The website of ${GITHUB_SHA::7}"
+          git push -q origin gh-pages
+          echo "new=yes" >> "$GITHUB_OUTPUT"
+      - name: Ask for it to be published
+        # GitHub does not publish by itself what a workflow pushes.
+        if: steps.put.outputs.new == 'yes' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" --silent 2> /dev/null; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent ||
+              echo "::warning::gh-pages is up to date, but GitHub did not take the request to publish it. Run this workflow by hand to ask again."
+          else
+            echo "Not published yet: Settings > Pages > Deploy from a branch > gh-pages, / (root)." >> "$GITHUB_STEP_SUMMARY"
+          fi

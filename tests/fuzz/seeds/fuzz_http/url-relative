@@ -1,0 +1,2 @@
+https://host.example:8443/dir/file.pkg?sig=1#frag
+../other/file.pkg?x=2

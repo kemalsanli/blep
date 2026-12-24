@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>blep</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E %3Crect width='64' height='64' rx='14' fill='%230b0c0f'/%3E %3Cg fill='none' stroke='%23f2f4f8' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E %3Cpath d='M17 33 C22 24 29 20 36 20 C42 20 46 23 49 27 L43 33 L49 39 C46 43 42 46 36 46 C29 46 22 42 17 33 Z'/%3E %3Cpath d='M17 33 L8 25 V41 Z'/%3E %3Ccircle cx='54' cy='21' r='3'/%3E %3Ccircle cx='49' cy='12' r='2'/%3E %3C/g%3E %3Ccircle cx='37' cy='29' r='2.8' fill='%23f2f4f8'/%3E %3C/svg%3E">
+<style>
+  /* Written for the PS5's own browser too (firmware 4.03: WebKit of the
+     Safari 14.0 era): ES5 script, no flexbox gap, no overflow-wrap: anywhere. */
+  :root {
+    --bg: #0e1014;
+    --surface: #161920;
+    --line: #252a35;
+    --text: #e9ebf1;
+    --muted: #8a92a6;
+    --accent: #4c8dff;
+    --accent-text: #ffffff;
+    --ok: #3ecf8e;
+    --bad: #ff6262;
+    --track: #232834;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --line: #e2e5eb;
+      --text: #161a22;
+      --muted: #657088;
+      --accent: #2f6fec;
+      --track: #e8ebf0;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 20px 56px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; }
+  h1 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -0.02em; }
+  h1 a { display: flex; align-items: center; color: inherit; text-decoration: none; }
+  .logo { width: 34px; height: 34px; margin-right: 10px; border-radius: 8px; }
+  .status { display: flex; align-items: center; margin-left: 16px; color: var(--muted); font-size: 14px; text-align: right; }
+  .dot { flex: none; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--ok); }
+  .dot.off { background: var(--muted); }
+  .lead { margin: 6px 0 28px; color: var(--muted); }
+
+  form { display: flex; align-items: flex-start; }
+  textarea, input[type=text], input[type=password] {
+    flex: 1;
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+    font: 16px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  textarea { min-height: 56px; resize: vertical; }
+  input[type=text], input[type=password] { width: 100%; padding: 10px 12px; font-size: 14px; }
+  textarea::placeholder { color: var(--muted); }
+  textarea:focus, input:focus, button:focus, a:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button, .button {
+    display: inline-block;
+    height: 56px;
+    margin-left: 10px;
+    padding: 0 24px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font: inherit;
+    font-weight: 600;
+    line-height: 56px;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: default; }
+  button.small { height: 38px; line-height: 38px; padding: 0 14px; font-size: 14px; }
+  button.quiet { background: var(--track); color: var(--text); }
+  .hint { min-height: 22px; margin: 8px 2px 0; font-size: 14px; color: var(--muted); }
+  .hint.bad, .bad-text { color: var(--bad); }
+
+  .bar { display: flex; align-items: center; justify-content: space-between; margin: 36px 0 12px; }
+  h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .link {
+    height: auto; margin: 0; padding: 10px 8px; background: none; color: var(--accent);
+    font-size: 14px; font-weight: 500; line-height: 1.5;
+  }
+
+  ul { list-style: none; margin: 0; padding: 0; transition: opacity .3s; }
+  ul.stale { opacity: .5; }
+  li, .card {
+    padding: 16px 18px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+  }
+  li + li { margin-top: 10px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; }
+  .name { min-width: 0; font-weight: 600; overflow-wrap: break-word; word-wrap: break-word; word-break: break-word; }
+  .state { flex: none; margin-left: 12px; font-size: 14px; color: var(--muted); }
+  .state.ok { color: var(--ok); }
+  .state.bad { color: var(--bad); }
+  .meta { margin-top: 2px; font-size: 13px; color: var(--muted); overflow-wrap: break-word; word-wrap: break-word; word-break: break-word; }
+  .track { height: 4px; margin-top: 12px; border-radius: 2px; background: var(--track); overflow: hidden; }
+  .fill { height: 100%; width: 0; background: var(--accent); transition: width .6s ease; }
+  .fill.ok { background: var(--ok); }
+  .fill.bad { background: var(--bad); }
+  .fill.idle { background: var(--muted); }
+  button.open { margin: 12px 8px 0 0; }
+  .fill.busy { width: 30%; animation: slide 1.4s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+
+  .empty { margin: 0; padding: 22px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); text-align: center; }
+  pre {
+    margin: 6px 0 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--track);
+    color: var(--text);
+    font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    overflow-wrap: break-word; word-wrap: break-word; word-break: break-all;
+    white-space: pre-wrap;
+  }
+
+  /* Everything that is set once: a row each, with how it is set */
+  .settings { margin-top: 36px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+  details + details { border-top: 1px solid var(--line); }
+  summary { display: block; border-radius: 14px; cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary:focus { outline: 3px solid var(--accent); outline-offset: -3px; }
+  summary div { display: flex; align-items: center; min-height: 58px; padding: 10px 18px; }
+  summary b { flex: 1; font-weight: 600; }
+  summary span { max-width: 50%; margin-left: 14px; overflow: hidden; color: var(--muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+  summary i { flex: none; width: 8px; height: 8px; margin: -4px 3px 0 16px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  details[open] summary i { margin-top: 4px; transform: rotate(-135deg); }
+  .in { padding: 0 18px 20px; }
+  .share h3 { margin: 22px 0 4px; font-size: 15px; }
+  .share h3:first-child { margin-top: 4px; }
+  .share p { margin: 4px 0; color: var(--muted); font-size: 14px; }
+  .share a:not(.bookmarklet) { color: var(--accent); }
+  .copyrow { display: flex; align-items: center; margin-top: 6px; }
+  .copyrow button { margin-left: 8px; flex: none; }
+  .bookmarklet {
+    display: inline-block; margin-top: 8px; padding: 8px 14px; border: 1px dashed var(--accent);
+    border-radius: 10px; color: var(--accent); text-decoration: none; font-weight: 600; cursor: grab;
+  }
+
+  /* A checkbox that looks like a switch; the label is the whole row. */
+  .switch { display: flex; align-items: center; margin-top: 12px; cursor: pointer; font-weight: 600; }
+  .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .switch span { flex: none; position: relative; width: 52px; height: 30px; margin-right: 12px; border-radius: 15px; background: var(--track); transition: background .15s; }
+  .switch span::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px;
+    border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s;
+  }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(22px); background: var(--accent-text); }
+  .switch input:focus + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .switch input:disabled + span { opacity: .55; }
+
+  /* This console: the code that takes the page to a phone, and the tile. */
+  .near { display: flex; align-items: center; margin-top: 36px; padding: 22px; }
+  .near p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .near .title { margin: 0; color: var(--text); font-size: 17px; font-weight: 600; }
+  .near .where { font: 600 17px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); word-break: break-all; }
+  .near button { background: var(--track); color: var(--text); margin: 14px 0 0; height: 44px; line-height: 44px; padding: 0 18px; font-size: 15px; }
+  .near button.done, .near button.done:disabled { background: none; padding: 0; color: var(--ok); opacity: 1; }
+  .near .hint { margin-left: 0; }
+  .near.tv { margin: 0 0 22px; }
+  .near.tv .title { font-size: 24px; }
+  .near.tv .where { font-size: 21px; }
+  .near.tv p { font-size: 17px; }
+  .near.tv button { height: 52px; line-height: 52px; font-size: 18px; }
+  .qr { flex: none; width: 280px; height: 280px; margin-right: 28px; border-radius: 22px; background: #ffffff; }
+  .qr svg { display: block; width: 100%; height: 100%; }
+
+  /* The way to the owner's file server, once one is set */
+  .shelf { display: flex; align-items: center; margin-top: 22px; color: var(--text); text-decoration: none; }
+  .shelf svg { flex: none; width: 30px; height: 30px; margin-right: 16px; color: var(--accent); }
+  .shelf b { display: block; color: var(--text); font-size: 17px; overflow-wrap: break-word; word-break: break-word; }
+  .shelf span { flex: 1; min-width: 0; color: var(--muted); font-size: 14px; }
+  .shelf + .near.tv { margin-top: 22px; }
+  .shelf i { flex: none; margin-left: 14px; color: var(--muted); font-size: 24px; font-style: normal; line-height: 1; }
+  #librarystate:empty { display: none; }
+  .share input + input { margin-top: 8px; }
+  .share p.buttons { margin-top: 12px; }
+  .share p.buttons button { margin: 0 8px 8px 0; }
+
+  /* install view */
+  .actions { margin-top: 20px; }
+  .actions button, .actions .button { margin-left: 0; margin-right: 10px; }
+  .big { width: 100%; margin: 0; font-size: 18px; }
+
+  footer { margin-top: 40px; font-size: 13px; color: var(--muted); }
+  footer a { color: inherit; }
+
+  @media (max-width: 560px) {
+    main { padding-top: 28px; }
+    .near { display: block; }
+    .qr { margin: 0 auto 18px; }
+    form { display: block; }
+    textarea { width: 100%; }
+    form button[type=submit] { width: 100%; margin: 10px 0 0; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><a href="/"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0b0c0f"/><g fill="none" stroke="#f2f4f8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M17 33 C22 24 29 20 36 20 C42 20 46 23 49 27 L43 33 L49 39 C46 43 42 46 36 46 C29 46 22 42 17 33 Z"/><path d="M17 33 L8 25 V41 Z"/><circle cx="54" cy="21" r="3"/><circle cx="49" cy="12" r="2"/></g><circle cx="37" cy="29" r="2.8" fill="#f2f4f8"/></svg>blep</a></h1>
+    <div class="status"><span class="dot" id="dot"></span><span id="where"></span></div>
+  </header>
+
+  <!-- Home: paste links, see the jobs -->
+  <section id="home">
+    <p class="lead">Paste a link to a .pkg file. The console downloads and installs it.</p>
+
+    <form id="form">
+      <textarea id="links" rows="2" placeholder="https://example.com/game.pkg" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button type="submit" id="send">Install</button>
+    </form>
+    <p class="hint" id="hint">One link per line to send several.</p>
+
+    <a class="card shelf" id="shelf" href="/library" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>
+      <span><b id="shelfname"></b>Your file server</span>
+      <i aria-hidden="true">›</i>
+    </a>
+
+    <div class="bar">
+      <h2>Packages</h2>
+      <button class="link" id="clear" type="button" hidden>Clear finished</button>
+    </div>
+    <ul id="jobs"></ul>
+    <p class="empty" id="empty" hidden>Nothing sent yet.</p>
+
+    <div class="card near" id="near" hidden>
+      <div class="qr" id="qr" role="img" hidden></div>
+      <div>
+        <p class="title" id="neartitle">A tile for blep on the TV</p>
+        <p id="nearwhere" class="where" hidden></p>
+        <p id="neartext">It opens this page from the console's Media tab.</p>
+        <button type="button" id="tile" hidden>Add blep to Media</button>
+        <p class="hint bad" id="tilehint" hidden></p>
+      </div>
+    </div>
+
+    <div class="settings">
+    <details class="share" id="library">
+      <summary><div><b>Your file server</b><span id="librarysum">Off</span><i></i></div></summary>
+      <div class="in">
+      <p>A folder of packages on a NAS or a computer at home becomes a shelf with pictures, here and on the TV. Give its address as a browser opens it; it must list its files without a password.</p>
+      <p class="hint" id="librarystate"></p>
+      <input type="text" id="libraryurl" placeholder="http://192.168.1.10/games/" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address of the folder">
+      <input type="text" id="libraryname" placeholder="Name (optional)" autocomplete="off" maxlength="40" aria-label="Name">
+      <p class="buttons">
+        <button class="small" type="button" id="librarysave">Save</button>
+        <button class="small quiet" type="button" id="librarytile" hidden>Add it to Media</button>
+        <button class="small quiet" type="button" id="libraryremove" hidden>Remove</button>
+      </p>
+      </div>
+    </details>
+
+    <details class="share" id="debrid">
+      <summary><div><b>File hosters</b><span id="debridsum">Off</span><i></i></div></summary>
+      <div class="in">
+      <p>With a Real-Debrid account, links to MEGA, 1fichier, Rapidgator and others install too. Other links never go to Real-Debrid.</p>
+      <p class="hint" id="debridstate"></p>
+      <div class="copyrow" id="debridset">
+        <input type="password" id="debridtoken" placeholder="API token (real-debrid.com/apitoken)" autocomplete="off" spellcheck="false">
+        <button class="small" type="button" id="debridsave">Save</button>
+      </div>
+      <p><button class="small quiet" type="button" id="debridremove" hidden>Remove the token</button></p>
+      </div>
+    </details>
+
+    <details class="share" id="browser" hidden>
+      <summary><div><b>The console's browser</b><span id="browsersum">Off</span><i></i></div></summary>
+      <div class="in">
+      <p>This console's browser is from 2020, and some sites turn it away for how it writes JavaScript error traces. With this on, blep gives it the current form: two bytes in its memory, nothing on the disk. It does not solve captchas.</p>
+      <label class="switch"><input type="checkbox" id="browserswitch"><span></span>Compatibility fix</label>
+      <p class="hint" id="browserstate"></p>
+      </div>
+    </details>
+
+    <details class="share" id="share">
+      <summary><div><b>Send from other devices</b><i></i></div></summary>
+      <div class="in">
+      <h3>This console</h3>
+      <p>Give the console a fixed address in your router (a DHCP reservation), so links and shortcuts keep working.</p>
+      <div class="copyrow"><input type="text" id="addr" readonly><button class="small quiet" type="button" data-copy="addr">Copy</button></div>
+
+      <h3>From a command line</h3>
+      <p>curl is part of Windows, macOS and most Linux systems. In Windows PowerShell write curl.exe.</p>
+      <div class="copyrow"><input type="text" id="curlline" readonly><button class="small quiet" type="button" data-copy="curlline">Copy</button></div>
+
+      <h3>Install link</h3>
+      <p>Any link of this form opens blep with the package ready to install, from any browser, chat or shortcut.</p>
+      <div class="copyrow"><input type="text" id="installlink" readonly><button class="small quiet" type="button" data-copy="installlink">Copy</button></div>
+
+      <h3>For your file server</h3>
+      <p>Add this line to a page that lists files: every .pkg link gets an Install on PS5 button that shows the progress in place.</p>
+      <pre id="snippet"></pre>
+
+      <h3>Bookmarklet</h3>
+      <p>Drag it to your bookmarks bar. On any page with .pkg links, click it to put the same buttons there.</p>
+      <a class="bookmarklet" id="bookmarklet" href="#">Install buttons for PS5</a>
+      <p>More in docs/INTEGRATION.md in the blep repository, and the API as <a href="/api/openapi.json">OpenAPI</a>.</p>
+      </div>
+    </details>
+    </div>
+  </section>
+
+  <!-- Install: opened by a link to /install?url=... -->
+  <section id="install" hidden>
+    <p class="lead" id="ilead">Installing on this PS5…</p>
+    <div class="card" id="picker"></div>
+    <div class="actions" id="confirm">
+      <button type="button" class="big" id="go">Install</button>
+    </div>
+    <p class="hint" id="ihint"></p>
+    <ul id="ijobs"></ul>
+    <div class="actions" id="after" hidden>
+      <a class="button quiet" href="/">Open blep</a>
+      <button type="button" class="quiet" id="back" hidden>Back</button>
+    </div>
+  </section>
+
+  <footer><span id="version">blep</span> · <a href="/api/openapi.json">API</a> · <a href="/api/log">Log</a></footer>
+</main>
+<script>
+(function () {
+  "use strict";
+
+  var host = location.host || "ps5:2537";
+  var hostname = location.hostname || "ps5";
+  var $ = function (id) { return document.getElementById(id); };
+  var onConsole = /^(127\.|localhost$)/.test(hostname);
+  var base = "http://" + host;
+  var reachable = true;
+  var freeText = "";
+
+  /* ---- shared ----------------------------------------------------------- */
+
+  function size(n) {
+    if (!n) { return "0 B"; }
+    var units = ["B", "KB", "MB", "GB", "TB"];
+    var i = Math.min(units.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
+    var v = n / Math.pow(1024, i);
+    return (v >= 100 || i === 0 ? v.toFixed(0) : v.toFixed(1)) + " " + units[i];
+  }
+
+  function duration(s) {
+    if (s < 60) { return Math.max(1, Math.round(s)) + " s"; }
+    if (s < 3600) { return Math.round(s / 60) + " min"; }
+    return (s / 3600).toFixed(1) + " h";
+  }
+
+  function hostOf(url) {
+    var m = /^https?:\/\/(?:[^\/?#@]*@)?([^\/?#]+)/i.exec(url);
+    return m ? m[1] : url;
+  }
+
+  function fileName(url) {
+    var path = url.replace(/[?#].*$/, "");
+    var name = path.substring(path.lastIndexOf("/") + 1);
+    try { name = decodeURIComponent(name); } catch (e) {}
+    return name || url;
+  }
+
+  function json(r) {
+    if (!r.ok && r.status !== 400 && r.status !== 404) { throw new Error("HTTP " + r.status); }
+    return r.json();
+  }
+
+  function set(el, prop, value) {
+    if (el[prop] !== value) { el[prop] = value; }
+  }
+
+  function showStatus() {
+    $("dot").className = reachable ? "dot" : "dot off";
+    $("where").textContent = reachable ? base.replace("http://", "") + freeText : "not reachable";
+  }
+
+  function space() {
+    fetch("/api/space", { cache: "no-store" })
+      .then(json)
+      .then(function (s) {
+        if (typeof s.free === "number") { freeText = " · " + size(s.free) + " free"; }
+      })
+      .catch(function () {})
+      .then(function () { showStatus(); setTimeout(space, 30000); });
+  }
+
+  /* Reasons for people, from the codes blep answers with. */
+  function reason(r) {
+    if (r.code === "no_space" && r.needed) {
+      return "Not enough space: needs " + size(r.needed) + ", " + size(r.free) + " free.";
+    }
+    if (r.code === "http_status") { return "The file server answered HTTP " + r.status + "."; }
+    if (r.code === "not_package") { return "That link is not a PKG file (a download page?)."; }
+    if (r.code === "unreachable") { return "The console cannot reach that link. " + (r.error || ""); }
+    return r.error || "Refused.";
+  }
+
+  /* One job row, kept and updated in place. */
+  var speeds = {};
+
+  function describe(job) {
+    var pct = job.total ? Math.min(100, Math.floor(job.done * 100 / job.total)) : -1;
+    switch (job.state) {
+      case "captcha": return { text: job.message ? "Check on the TV" : "Getting the link", cls: "", bar: "busy" };
+      case "waiting": return { text: "Link ready, waiting for the server", cls: "", bar: "busy" };
+      case "queued": return { text: "Queued", cls: "", bar: "busy" };
+      case "starting": return { text: "Starting", cls: "", bar: "busy" };
+      case "downloading":
+        if (job.paused) { return { text: "Paused" + (pct >= 0 ? " at " + pct + "%" : ""), cls: "", bar: pct >= 0 ? pct : "idle" }; }
+        return pct >= 0 ? { text: "Downloading " + pct + "%", cls: "", bar: pct }
+                        : { text: "Downloading", cls: "", bar: "busy" };
+      case "installing": return { text: "Installing", cls: "", bar: "busy" };
+      case "done":
+        if (job.installed === false) { return { text: "Deleted on the console", cls: "", bar: "idle" }; }
+        return { text: "Done", cls: "ok", bar: "ok" };
+      case "handed": return { text: "On the console", cls: "", bar: "idle" };
+      case "failed":
+        if (job.cancelled) { return { text: "Cancelled", cls: "", bar: "idle" }; }
+        return { text: "Failed" + (job.error ? " · " + job.error : ""), cls: "bad", bar: "bad" };
+    }
+    return { text: job.state, cls: "", bar: "busy" };
+  }
+
+  function makeRow() {
+    var r = { li: document.createElement("li") };
+    var row = document.createElement("div");
+    var track = document.createElement("div");
+    r.name = document.createElement("div");
+    r.state = document.createElement("div");
+    r.meta = document.createElement("div");
+    r.fill = document.createElement("div");
+    row.className = "row";
+    r.name.className = "name";
+    r.meta.className = "meta";
+    track.className = "track";
+    row.appendChild(r.name);
+    row.appendChild(r.state);
+    track.appendChild(r.fill);
+    r.li.appendChild(row);
+    r.li.appendChild(r.meta);
+    /* Sends the same link again: after a failure, and for a page with a
+       check that was closed, which then opens again. */
+    r.open = document.createElement("button");
+    r.open.type = "button";
+    r.open.className = "small quiet open";
+    r.open.hidden = true;
+    r.open.addEventListener("click", function () {
+      fetch("/api/install", { method: "POST", headers: { "Content-Type": "text/plain" }, body: r.url })
+        .catch(function () {});
+    });
+    r.stop = document.createElement("button");
+    r.stop.type = "button";
+    r.stop.className = "small quiet open";
+    r.stop.textContent = "Cancel";
+    r.stop.hidden = true;
+    r.stop.addEventListener("click", function () {
+      r.stop.disabled = true;
+      fetch("/api/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: r.id }) })
+        .then(function (res) { return res.json(); })
+        .then(function (res) {
+          r.refused = res.ok || res.code === "not_found" ? "" : res.error;
+          r.stop.disabled = false;
+        })
+        .catch(function () { r.stop.disabled = false; });
+    });
+    r.li.appendChild(r.open);
+    r.li.appendChild(r.stop);
+    r.li.appendChild(track);
+    return r;
+  }
+
+  function fillRow(r, job) {
+    var d = describe(job);
+    var details = [hostOf(job.url)];
+    var now = Date.now();
+    var sp = speeds[job.id];
+
+    if (job.state === "downloading" && job.total) {
+      if (sp && now > sp.t && job.done > sp.done) {
+        var rate = (job.done - sp.done) / ((now - sp.t) / 1000);
+        sp.rate = sp.rate ? sp.rate * 0.7 + rate * 0.3 : rate;
+      }
+      speeds[job.id] = { t: now, done: job.done, rate: sp && sp.rate };
+    }
+    if (job.route === "relay") { details.push("via blep"); }
+    if (job.total) { details.push(size(Math.min(job.done, job.total)) + " of " + size(job.total)); }
+    sp = speeds[job.id];
+    if (job.paused) {
+      delete speeds[job.id];
+      details.push("continue it under Downloads on the console");
+    } else if (job.state === "downloading" && sp && sp.rate > 0) {
+      details.push(size(sp.rate) + "/s");
+      if (job.total > job.done) { details.push(duration((job.total - job.done) / sp.rate) + " left"); }
+    }
+    if (job.message) { details.push(job.message); }
+
+    if (r.refused && !finished(job)) { details.push(r.refused); }
+    r.url = job.url;
+    r.id = job.id;
+    set(r.stop, "hidden", finished(job));
+    set(r.open, "hidden", job.state === "failed" ? !!job.cancelled : job.state !== "captcha" || !job.message);
+    set(r.open, "textContent", job.state === "failed" ? "Try again" : "Open the page again");
+    set(r.name, "textContent", job.name);
+    set(r.state, "textContent", d.text);
+    set(r.state, "className", "state " + d.cls);
+    set(r.meta, "textContent", details.join(" · "));
+    set(r.meta, "title", job.url);
+    if (typeof d.bar === "number") {
+      set(r.fill, "className", "fill");
+      r.fill.style.width = d.bar + "%";
+    } else {
+      set(r.fill, "className", "fill " + d.bar);
+      r.fill.style.width = d.bar === "busy" ? "" : "100%";
+    }
+  }
+
+  function finished(job) {
+    return job.state === "done" || job.state === "handed" || job.state === "failed";
+  }
+
+  fetch("/api", { cache: "no-store" })
+    .then(json)
+    .then(function (info) {
+      $("version").textContent = "blep " + info.version;
+      if (onConsole && info.address) {
+        /* 127.0.0.1 is this console only here: others need its address. */
+        base = info.address;
+        showShare();
+        showCode();
+      }
+    })
+    .catch(function () {});
+
+  /* ---- the code for a phone ---------------------------------------------- */
+
+  /* A QR code of version 3 with error correction Q: 29 modules a side, up
+     to 32 characters, a quarter of it may be unreadable, so there is room
+     for the logo. Returns rows of 0 and 1, or null when text is too long. */
+  function qr(text) {
+    var N = 29, DATA = 17, ECC = 18;            /* two blocks of each */
+    var bits = [], bytes = [], blocks = [[], []], out = [], m = [], fixed = [];
+    var exp = [], log = [], gen = [1], i, j, k, x, up, v;
+
+    if (text.length > 32) { return null; }
+    function push(value, n) { while (n--) { bits.push(value >> n & 1); } }
+    push(4, 4);
+    push(text.length, 8);
+    for (i = 0; i < text.length; i++) { push(text.charCodeAt(i) & 255, 8); }
+    push(0, 4);
+    for (i = 0; i < bits.length; i += 8) { bytes.push(parseInt(bits.slice(i, i + 8).join(""), 2)); }
+    for (i = 0; bytes.length < 2 * DATA; i++) { bytes.push(i % 2 ? 17 : 236); }
+
+    /* Reed-Solomon over GF(256) */
+    for (i = 0, x = 1; i < 255; i++) { exp[i] = x; log[x] = i; x = x << 1 ^ (x & 128 ? 285 : 0); }
+    function mul(a, b) { return a && b ? exp[(log[a] + log[b]) % 255] : 0; }
+    for (i = 0; i < ECC; i++) {
+      gen.push(0);
+      for (j = i + 1; j > 0; j--) { gen[j] ^= mul(gen[j - 1], exp[i]); }
+    }
+    for (k = 0; k < 2; k++) {
+      var rest = bytes.slice(k * DATA, (k + 1) * DATA);
+      blocks[k] = rest.slice();
+      for (i = 0; i < ECC; i++) { rest.push(0); }
+      for (i = 0; i < DATA; i++) {
+        v = rest[i];
+        for (j = 0; j <= ECC; j++) { rest[i + j] ^= mul(gen[j], v); }
+      }
+      blocks[k] = blocks[k].concat(rest.slice(DATA));
+    }
+    for (i = 0; i < DATA + ECC; i++) {
+      for (k = 0; k < 2; k++) { for (j = 7; j >= 0; j--) { out.push(blocks[k][i] >> j & 1); } }
+    }
+
+    /* The parts that are the same in every code of this size */
+    for (i = 0; i < N; i++) { m.push([]); fixed.push([]); }
+    function put(r, c, on) {
+      if (r >= 0 && c >= 0 && r < N && c < N) { m[r][c] = on ? 1 : 0; fixed[r][c] = 1; }
+    }
+    function square(r, c, size) {               /* rings around a middle */
+      for (var a = -size; a <= size; a++) {
+        for (var b = -size; b <= size; b++) {
+          var ring = Math.max(Math.abs(a), Math.abs(b));
+          put(r + a, c + b, size === 2 ? ring !== 1 : ring !== 2 && ring !== 4);
+        }
+      }
+    }
+    for (i = 0; i < N; i++) { put(6, i, i % 2 === 0); put(i, 6, i % 2 === 0); }
+    square(3, 3, 4); square(3, N - 4, 4); square(N - 4, 3, 4); square(N - 7, N - 7, 2);
+
+    /* What it says about itself: correction Q (3), mask 0 */
+    v = 3 << 13;
+    for (i = 14; i >= 10; i--) { if (v >> i & 1) { v ^= 1335 << (i - 10); } }
+    v = (3 << 13 | v) ^ 21522;
+    for (i = 0; i < 15; i++) {
+      x = v >> i & 1;
+      put(i < 6 ? i : i < 8 ? i + 1 : N - 15 + i, 8, x);
+      put(8, i < 8 ? N - 1 - i : i < 9 ? 7 : 14 - i, x);
+    }
+    put(N - 8, 8, 1);
+
+    /* The data: up and down in pairs of columns, from the right */
+    for (i = 0, k = N - 1, up = true; k > 0; k -= 2, up = !up) {
+      if (k === 6) { k--; }
+      for (j = 0; j < N; j++) {
+        var row = up ? N - 1 - j : j;
+        for (var col = k; col > k - 2; col--) {
+          if (!fixed[row][col]) { m[row][col] = (out[i++] || 0) ^ ((row + col) % 2 ? 0 : 1); }
+        }
+      }
+    }
+    return m;
+  }
+
+  /* The code as a picture: dots, round corners, and blep's fish. */
+  function drawQr(m) {
+    var N = m.length, EDGE = 3, ALL = N + 2 * EDGE, dots = "", eyes = "", r, c;
+
+    function box(x, y, size, radius, color) {
+      return '<rect x="' + x + '" y="' + y + '" width="' + size + '" height="' + size + '" rx="' + radius +
+             '" fill="' + color + '"/>';
+    }
+    for (r = 0; r < N; r++) {
+      for (c = 0; c < N; c++) {
+        var eye = (r < 7 || r >= N - 7) && c < 7 || r < 7 && c >= N - 7;
+        var logo = Math.abs(r - 14) < 4 && Math.abs(c - 14) < 4;
+        if (m[r][c] && !eye && !logo) {
+          dots += box(c + 0.04, r + 0.04, 0.92, 0.36, "#0b0c0f");
+        }
+      }
+    }
+    [[0, 0], [N - 7, 0], [0, N - 7]].forEach(function (at) {
+      eyes += box(at[0], at[1], 7, 2.1, "#0b0c0f") + box(at[0] + 1, at[1] + 1, 5, 1.3, "#ffffff") +
+              box(at[0] + 2, at[1] + 2, 3, 0.9, "#0b0c0f");
+    });
+    return '<svg viewBox="' + [-EDGE, -EDGE, ALL, ALL].join(" ") + '">' + dots + eyes +
+           '<g transform="translate(11.5 11.5) scale(' + 6 / 64 + ')">' +
+           document.querySelector(".logo").innerHTML + "</g></svg>";
+  }
+
+  function showCode() {
+    var code = qr(base + "/");
+
+    if (!code) { return; }
+    $("qr").innerHTML = drawQr(code);
+    $("qr").setAttribute("aria-label", "QR code of " + base + "/");
+    $("qr").hidden = false;
+    $("near").hidden = false;
+    $("near").className = "card near tv";
+    /* On the TV, choosing is easier than typing: the shelf comes first. */
+    $("home").insertBefore($("shelf"), $("form"));
+    $("home").insertBefore($("near"), $("form"));
+    $("neartitle").textContent = "Continue on your phone";
+    $("nearwhere").textContent = base.replace("http://", "");
+    $("nearwhere").hidden = false;
+    $("neartext").textContent = "Scan the code, then paste links there.";
+  }
+
+  /* ---- home ------------------------------------------------------------- */
+
+  function home() {
+    var pollTimer = null;
+    var hasActive = false;
+    var sending = false;
+    var rows = {};
+
+    var prefill = queryLinks()[0];
+    if (prefill) { $("links").value = prefill; }
+
+    function hint(text, bad) {
+      $("hint").textContent = text;
+      $("hint").className = bad ? "hint bad" : "hint";
+    }
+
+    function render(jobs) {
+      var list = $("jobs");
+      var seen = {};
+      var done = 0;
+      hasActive = false;
+
+      jobs.forEach(function (job, i) {
+        var r = rows[job.id] || (rows[job.id] = makeRow());
+        seen[job.id] = true;
+        if (finished(job)) { done++; } else { hasActive = true; }
+        fillRow(r, job);
+        if (list.children[i] !== r.li) { list.insertBefore(r.li, list.children[i] || null); }
+      });
+      Object.keys(rows).forEach(function (id) {
+        if (!seen[id]) {
+          if (rows[id].li.parentNode) { rows[id].li.parentNode.removeChild(rows[id].li); }
+          delete rows[id];
+        }
+      });
+      $("empty").hidden = jobs.length > 0;
+      $("clear").hidden = done === 0;
+    }
+
+    function poll() {
+      clearTimeout(pollTimer);
+      fetch("/api/jobs", { cache: "no-store" })
+        .then(json)
+        .then(function (data) { reachable = true; render(data.jobs || []); })
+        .catch(function () { reachable = false; })
+        .then(function () {
+          showStatus();
+          $("jobs").className = reachable ? "" : "stale";
+          pollTimer = setTimeout(poll, hasActive ? 1000 : 4000);
+        });
+    }
+
+    /* A link after a space goes to its own line, as soon as it is there. */
+    function ownLines() {
+      var box = $("links");
+      var split = function (s) { return s.replace(/(\S)[ \t]+(?=https?:\/\/)/gi, "$1\n"); };
+      var text = split(box.value);
+      var caret = split(box.value.slice(0, box.selectionEnd)).length;
+
+      if (text !== box.value) {
+        box.value = text;
+        box.selectionStart = box.selectionEnd = caret;
+      }
+      box.rows = Math.max(2, Math.min(8, text.split("\n").length));
+    }
+
+    function send() {
+      var text = $("links").value.trim();
+      if (sending) { return; }
+      if (!text) { hint("Paste a link first.", true); $("links").focus(); return; }
+      sending = true;
+      $("send").disabled = true;
+      hint("Checking…", false);
+      fetch("/api/install", { method: "POST", headers: { "Content-Type": "text/plain" }, body: text })
+        .then(json)
+        .then(function (res) {
+          if (!res.ok) { hint(reason(res), true); return; }
+          var sent = 0, bytes = 0, failed = [];
+          (res.results || []).forEach(function (r) {
+            if (r.error) { failed.push(reason(r)); } else { sent++; bytes += r.size || 0; }
+          });
+          if (res.code === "too_many" && failed.length === 0) { failed.push(res.error); }
+          var what = (sent === 1 ? "Sent to the console" : sent + " packages sent to the console") +
+                     (bytes ? " (" + size(bytes) + ")" : "");
+          if (failed.length) {
+            hint(what + ". Not sent: " + failed.join(" "), true);
+          } else {
+            hint(what + ".", false);
+            $("links").value = "";
+            ownLines();
+          }
+          poll();
+        })
+        .catch(function () { hint("blep is not reachable.", true); })
+        .then(function () { sending = false; $("send").disabled = false; });
+    }
+
+    $("links").addEventListener("input", ownLines);
+    $("form").addEventListener("submit", function (ev) { ev.preventDefault(); send(); });
+    /* Enter makes a new line (phones and the console's keyboard have no
+       Shift+Enter); Ctrl+Enter or Cmd+Enter sends. */
+    $("links").addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && !ev.isComposing) {
+        ev.preventDefault();
+        send();
+      }
+    });
+    $("clear").addEventListener("click", function () {
+      fetch("/api/clear", { method: "POST" }).then(poll, poll);
+    });
+
+    shareTools();
+    tileTools();
+    debridTools();
+    libraryTools();
+    browserTools();
+    poll();
+  }
+
+  /* The owner's file server: its address, its tile, and the way to it. */
+  function libraryTools() {
+    function say(text, bad) {
+      $("librarystate").textContent = text;
+      $("librarystate").className = bad ? "hint bad" : "hint";
+    }
+
+    function shown(d) {
+      $("shelf").hidden = $("libraryremove").hidden = $("librarytile").hidden = !d.set;
+      $("libraryurl").value = d.url || "";
+      $("libraryname").value = d.name || "";
+      $("shelfname").textContent = d.name || "";
+      $("librarysum").textContent = d.set ? d.name : "Off";
+      $("librarytile").textContent = d.tile ? "\u2713 In the Media tab" : "Add it to Media";
+      $("librarytile").disabled = !!d.tile;
+    }
+
+    function count(n, one) { return n + " " + one + (n === 1 ? "" : "s"); }
+
+    function ask(path, body, wait, done) {
+      say(wait);
+      $("librarysave").disabled = true;
+      fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          $("librarysave").disabled = false;
+          if (d.ok) { shown(d); say(done(d)); } else { say(d.error, true); }
+        }, function () {
+          $("librarysave").disabled = false;
+          say("blep did not answer.", true);
+        });
+    }
+
+    fetch("/api/library", { cache: "no-store" }).then(json).then(function (d) { if (d.ok) { shown(d); } })
+      .catch(function () {});
+    $("librarysave").addEventListener("click", function () {
+      var url = $("libraryurl").value.replace(/^\s+|\s+$/g, "");
+      if (!url) { $("libraryurl").focus(); return; }
+      ask("/api/library", { url: url, name: $("libraryname").value }, "Asking the file server\u2026", function (d) {
+        return d.packages || d.folders ?
+          "Saved. It lists " + count(d.packages, "package") + " and " + count(d.folders, "folder") + "." :
+          "Saved, but there are no packages or folders in its list.";
+      });
+    });
+    ["libraryurl", "libraryname"].forEach(function (id) {
+      $(id).addEventListener("keydown", function (e) { if (e.key === "Enter") { $("librarysave").click(); } });
+    });
+    $("librarytile").addEventListener("click", function () {
+      ask("/api/library/tile", {}, "Adding the tile\u2026", function () { return "The tile is in the console's Media tab."; });
+    });
+    $("libraryremove").addEventListener("click", function () {
+      ask("/api/library", { url: "" }, "Removing\u2026", function () {
+        return "Removed. A tile of it is deleted on the console, like any app.";
+      });
+    });
+    if (location.hash === "#library") {
+      $("library").open = true;
+      $("library").scrollIntoView();
+      $("libraryurl").focus();
+    }
+  }
+
+  /* The Real-Debrid panel: the token goes to blep, which checks it with
+     Real-Debrid and keeps it; blep never shows it again. */
+  function debridTools() {
+    function shown(d, error) {
+      var text = d.configured ?
+        "Connected as " + d.user + (d.premium ? "." : ". The account is not premium: most hosters need premium.") :
+        "Not set.";
+      $("debridstate").textContent = error || text;
+      $("debridstate").className = error ? "hint bad" : "hint";
+      $("debridremove").hidden = !d.configured;
+      $("debridsum").textContent = d.configured ? "Real-Debrid" : "Off";
+    }
+
+    function send(token) {
+      $("debridsave").disabled = true;
+      fetch("/api/debrid", { method: "POST", headers: { "Content-Type": "application/json" },
+                             body: JSON.stringify({ service: "real-debrid", token: token }) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          $("debridsave").disabled = false;
+          if (d.ok) { $("debridtoken").value = ""; shown(d); }
+          else { shown({ configured: !$("debridremove").hidden, user: "", premium: true }, d.error); }
+        }, function () {
+          $("debridsave").disabled = false;
+          shown({ configured: !$("debridremove").hidden, user: "", premium: true }, "blep did not answer.");
+        });
+    }
+
+    fetch("/api/debrid").then(function (r) { return r.json(); }).then(function (d) { shown(d, d.ok ? "" : d.error); }, function () {});
+    $("debridsave").addEventListener("click", function () {
+      var token = $("debridtoken").value.replace(/^\s+|\s+$/g, "");
+      if (token) {
+        $("debridstate").textContent = "Checking the token with Real-Debrid\u2026";
+        $("debridstate").className = "hint";
+        send(token);
+      }
+    });
+    $("debridtoken").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { $("debridsave").click(); }
+    });
+    $("debridremove").addEventListener("click", function () { send(""); });
+  }
+
+  /* The switch for the console's browser. It shows what blep says, so a
+     change that did not work moves it back. */
+  function browserTools() {
+    var box = $("browserswitch");
+    var later = 0;
+    var text = {
+      "off": "Off.",
+      "restoring": "Off, but an open page could not be changed back. Close the browser, then it is as shipped.",
+      "waiting": "On. The browser gets the change when it opens.",
+      "active": "On. The open browser has the change.",
+      "unsupported": "On, but this browser's engine is not known to blep, so it was left as it is.",
+      "failed": "On, but the open browser could not be changed. Close it and open it again."
+    };
+
+    function shown(d) {
+      $("browser").hidden = !d.needed;
+      box.checked = d.on;
+      $("browsersum").textContent = d.on ? "On" : "Off";
+      say(text[d.state] || "", /^(restoring|failed|unsupported)$/.test(d.state));
+    }
+
+    function say(words, bad) {
+      $("browserstate").textContent = words;
+      $("browserstate").className = bad ? "hint bad" : "hint";
+    }
+
+    function load() {
+      fetch("/api/browser").then(function (r) { return r.json(); }).then(function (d) {
+        if (!box.disabled) { shown(d); }   /* the answer to a change is on its way */
+      }).catch(function () {});
+    }
+
+    box.addEventListener("change", function () {
+      var on = box.checked;
+      box.disabled = true;
+      fetch("/api/browser", { method: "POST", headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ on: on }) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          box.disabled = false;
+          if (!d.ok) {
+            box.checked = !on;
+            say(d.error || "It could not be changed.", true);
+            return;
+          }
+          shown(d);
+          clearTimeout(later);
+          later = setTimeout(load, 1500);   /* the browser is changed a moment later */
+        }).catch(function () {
+          box.disabled = false;
+          box.checked = !on;
+          say("blep did not answer.", true);
+        });
+    });
+    $("browser").addEventListener("toggle", load);
+    load();
+  }
+
+  /* The tile in the Media tab. Elsewhere than on the console the card is
+     only there to add it, so it is gone the next time. */
+  function tileTools() {
+    var button = $("tile");
+
+    function added() {
+      button.disabled = true;
+      button.className = "done";
+      button.textContent = "\u2713 In the Media tab";
+    }
+
+    fetch("/api/tile", { cache: "no-store" }).then(json).then(function (d) {
+      button.hidden = d.added;
+      if (!d.added) { $("near").hidden = false; }
+    }).catch(function () {});
+
+    button.addEventListener("click", function () {
+      button.disabled = true;
+      button.textContent = "Adding\u2026";
+      $("tilehint").hidden = true;
+      fetch("/api/tile", { method: "POST" })
+        .then(function (r) { return r.json(); })
+        .catch(function () { return { error: "blep did not answer." }; })
+        .then(function (d) {
+          if (d.ok) { added(); return; }
+          button.disabled = false;
+          button.textContent = "Add blep to Media";
+          $("tilehint").textContent = d.error;
+          $("tilehint").hidden = false;
+        });
+    });
+  }
+
+  /* The "Send from other devices" panel. */
+  function showShare() {
+    /* Loads blep.js from the console; where the page forbids that (its
+       security policy, or https), it adds plain links to blep's install
+       page instead, which every browser opens. */
+    var code =
+      "javascript:(function(){var b='" + base + "';if(window.Blep&&Blep.enhance){Blep.enhance(document);return}" +
+      "var s=document.createElement('script');s.src=b+'/blep.js';s.setAttribute('data-console',b);" +
+      "s.onerror=function(){var a=document.querySelectorAll('a[href]');for(var i=0;i<a.length;i++){" +
+      "if(/\\.pkg$/i.test(a[i].pathname)){var l=document.createElement('a');" +
+      "l.href=b+'/install?url='+encodeURIComponent(a[i].href);l.target='blep';l.textContent=' Install on PS5 \\u2197';" +
+      "a[i].parentNode.insertBefore(l,a[i].nextSibling)}}};(document.head||document.body).appendChild(s)})();";
+
+    $("addr").value = base + "/";
+    $("installlink").value = base + "/install?url=<link to a .pkg>";
+    $("bookmarklet").href = code;
+    $("snippet").textContent = '<script src="' + base + '/blep.js"><\/script>';
+    $("curlline").value =
+      'curl -d "https://example.com/game.pkg" ' + base + "/api/install";
+  }
+
+  function shareTools() {
+    showShare();
+    $("bookmarklet").addEventListener("click", function (ev) {
+      ev.preventDefault();   /* it is meant for the bookmarks bar */
+    });
+
+    /* navigator.clipboard needs a secure page; this one is plain http. */
+    Array.prototype.forEach.call(document.querySelectorAll("[data-copy]"), function (b) {
+      b.addEventListener("click", function () {
+        var input = $(b.getAttribute("data-copy"));
+        input.focus();
+        input.select();
+        try { document.execCommand("copy"); b.textContent = "Copied"; } catch (e) { b.textContent = "Select and copy"; }
+        setTimeout(function () { b.textContent = "Copy"; }, 1500);
+      });
+    });
+  }
+
+  /* ---- install view ----------------------------------------------------- */
+
+  /* The links in this page's query (url=, and uri= as elfldr calls it), in
+     order, read the way blep reads them: a value that starts with http://
+     was sent as it is and is not decoded; any other is decoded escape by
+     escape, without turning + into a space; then what a link cannot hold
+     as it is goes back to %XX. */
+  function queryLinks() {
+    var out = [];
+
+    location.search.replace(/^\?/, "").split("&").forEach(function (field) {
+      var m = /^ur[li]=(.*)$/.exec(field), v;
+
+      if (!m) { return; }
+      v = /^https?:\/\//i.test(m[1]) ? m[1] : m[1].replace(/%([0-9A-Fa-f]{2})/g, function (e, h) {
+        return h === "00" ? e : String.fromCharCode(parseInt(h, 16));
+      });
+      v = v.replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g, "")
+        .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]/g, function (c) {
+          var n = c.charCodeAt(0);
+          if (c.length === 1 && n > 0x20 && n < 0x7f) { return c; }
+          if (c.length === 1 && n <= 0xff) { return "%" + (n < 16 ? "0" : "") + n.toString(16).toUpperCase(); }
+          try { return encodeURIComponent(c); } catch (e) { return "_"; }
+        });
+      out.push(v);
+    });
+    return out;
+  }
+
+  function install() {
+    var params = new URLSearchParams(location.search);
+    var urls = queryLinks()
+      .filter(function (u) { return /^https?:\/\//i.test(u); }).slice(0, 16);
+    var jobIds = (params.get("job") || "").split(",").filter(function (x) { return /^\d+$/.test(x); });
+    var name = params.get("name");
+    var icon = params.get("icon");
+    var rows = {};
+    var timer = null;
+
+    $("home").hidden = true;
+    $("install").hidden = false;
+    document.title = "Install · blep";
+
+    function ihint(text, bad) {
+      $("ihint").textContent = text;
+      $("ihint").className = bad ? "hint bad" : "hint";
+    }
+
+    function showBack() {
+      $("after").hidden = false;
+      if (history.length > 1) { $("back").hidden = false; }
+    }
+    $("back").addEventListener("click", function () { history.back(); });
+
+    /* Follow jobs until they all end. */
+    function follow(ids) {
+      $("picker").hidden = true;
+      $("confirm").hidden = true;
+      showBack();
+
+      function tick() {
+        Promise.all(ids.map(function (id) {
+          return fetch("/api/jobs/" + id, { cache: "no-store" }).then(json).catch(function () { return null; });
+        })).then(function (jobs) {
+          var active = false;
+          reachable = jobs.some(function (j) { return j; });
+          showStatus();
+          jobs.forEach(function (job, i) {
+            var r = rows[ids[i]];
+            if (!r) {
+              r = rows[ids[i]] = makeRow();
+              $("ijobs").appendChild(r.li);
+            }
+            if (!job || job.code === "not_found") {
+              fillRow(r, { id: ids[i], name: "Job " + ids[i], url: "", state: "handed", done: 0, total: 0,
+                           message: "no longer listed; check Downloads on the console" });
+              return;
+            }
+            fillRow(r, job);
+            if (!finished(job)) { active = true; }
+          });
+          var all = jobs.filter(function (j) { return j && j.state; });
+          if (!active && all.length) {
+            var ok = all.every(function (j) { return j.state === "done"; });
+            $("ilead").textContent = ok ? "Installed." : "Finished.";
+          } else {
+            $("ilead").textContent = "Installing on this PS5…";
+          }
+          if (active) { timer = setTimeout(tick, 1000); }
+        });
+      }
+      tick();
+    }
+
+    function go() {
+      var chosen = urls;
+      $("go").disabled = true;
+      ihint("Checking…", false);
+
+      var body = chosen.length === 1 ? { url: chosen[0] } : { urls: chosen };
+      if (chosen.length === 1 && name) { body.name = name; }
+      if (chosen.length === 1 && icon) { body.icon = icon; }
+      fetch("/api/install", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        .then(json)
+        .then(function (res) {
+          if (!res.ok) {
+            ihint(reason(res), true);
+            $("ilead").textContent = "Not installed.";
+            $("confirm").hidden = false;
+            $("go").disabled = false;
+            $("go").textContent = "Try again";
+            return;
+          }
+          var problems = (res.results || []).filter(function (r) { return r.error; }).map(reason);
+          ihint(problems.length ? "Not sent: " + problems.join(" ") : "", problems.length > 0);
+          /* A reload shows the jobs; it never installs again. */
+          history.replaceState(null, "", "/install?job=" + res.ids.join(","));
+          follow(res.ids);
+        })
+        .catch(function () {
+          reachable = false;
+          showStatus();
+          ihint("blep is not running on this console. Start it from your payload launcher, then try again.", true);
+          $("ilead").textContent = "Not installed.";
+          $("confirm").hidden = false;
+          $("go").disabled = false;
+          $("go").textContent = "Try again";
+        });
+    }
+
+    if (jobIds.length) {
+      follow(jobIds);
+      return;
+    }
+    if (!urls.length) {
+      $("ilead").textContent = "No package link was given.";
+      $("picker").hidden = true;
+      $("confirm").hidden = true;
+      showBack();
+      return;
+    }
+
+    /* The packages being installed. */
+    urls.forEach(function (u, i) {
+      var wrap = document.createElement("div");
+      var title = document.createElement("div");
+      var meta = document.createElement("div");
+      title.className = "name";
+      meta.className = "meta";
+      title.textContent = urls.length === 1 && name ? name : fileName(u);
+      meta.textContent = "from " + hostOf(u);
+      meta.title = u;
+      wrap.appendChild(title);
+      wrap.appendChild(meta);
+      if (i) { wrap.style.marginTop = "12px"; }
+      $("picker").appendChild(wrap);
+    });
+
+    /* Links install at once, as the console's own store does; the page
+       that sent them was the place to choose. */
+    $("go").addEventListener("click", go);
+    $("confirm").hidden = true;
+    go();
+  }
+
+  showStatus();
+  space();
+  if (location.pathname === "/install") { install(); } else { home(); }
+})();
+</script>
+</body>
+</html>

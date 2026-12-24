@@ -1,0 +1,7 @@
+/build/
+/blep.elf
+/release/
+.DS_Store
+/blep-host
+__pycache__/
+/blep-host.dSYM/

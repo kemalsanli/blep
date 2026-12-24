@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<title>Library</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+  /* Written for the PS5's own browser too (firmware 4.03: WebKit of the
+     Safari 14.0 era): ES5 script, no flexbox gap, no aspect-ratio. */
+  :root {
+    --bg: #0e1014;
+    --surface: #161920;
+    --line: #252a35;
+    --text: #e9ebf1;
+    --muted: #8a92a6;
+    --accent: #4c8dff;
+    --accent-text: #ffffff;
+    --ok: #3ecf8e;
+    --bad: #ff6262;
+    --track: #232834;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --line: #e2e5eb;
+      --text: #161a22;
+      --muted: #657088;
+      --accent: #2f6fec;
+      --track: #e8ebf0;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  main { max-width: 1680px; margin: 0 auto; padding: 36px 40px 64px; }
+  header { display: flex; align-items: center; justify-content: space-between; }
+  .home { flex: none; display: block; margin-right: 16px; border-radius: 10px; }
+  .home img { display: block; width: 44px; height: 44px; border-radius: 10px; }
+  .title { flex: 1; min-width: 0; }
+  h1 { margin: 0; font-size: 28px; font-weight: 650; line-height: 1.25; letter-spacing: -0.02em; overflow-wrap: break-word; word-break: break-word; }
+  nav:empty { display: none; }
+  nav { min-height: 24px; color: var(--muted); font-size: 15px; }
+  nav a, nav button {
+    display: inline; margin: 0; padding: 4px 2px; border: 0; background: none;
+    color: var(--accent); font: inherit; cursor: pointer; text-decoration: none;
+  }
+  nav span { margin: 0 6px; }
+  input {
+    flex: none;
+    width: 300px;
+    height: 48px;
+    margin-left: 20px;
+    padding: 0 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+  }
+  input::placeholder { color: var(--muted); }
+  input:focus, button:focus, a:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  .folders { display: flex; flex-wrap: wrap; margin: 24px -6px 0; }
+  .folders button {
+    display: flex; align-items: center; max-width: 100%; min-height: 52px; margin: 6px; padding: 8px 20px 8px 16px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text);
+    font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: break-word; word-break: break-word;
+  }
+  .folders svg { flex: none; width: 22px; height: 22px; margin-right: 10px; color: var(--accent); }
+
+  .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); grid-gap: 24px; margin-top: 28px; }
+  .item { display: flex; flex-direction: column; min-width: 0; }
+  .cover { position: relative; padding-top: 100%; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow: hidden; }
+  .cover img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .25s; }
+  .cover img.in { opacity: 1; }
+  .cover b {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 54px; font-weight: 700; letter-spacing: -0.03em; color: var(--muted); opacity: .45;
+  }
+  .name { flex: 1; margin-top: 10px; font-weight: 600; line-height: 1.35; overflow-wrap: break-word; word-break: break-word; }
+  .meta { margin: 2px 0 10px; color: var(--muted); font-size: 14px; overflow-wrap: break-word; word-break: break-word; }
+  .get {
+    position: relative; width: 100%; min-height: 48px; padding: 8px 10px; border: 0; border-radius: 12px;
+    background: var(--track); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; overflow: hidden;
+  }
+  .get:disabled { cursor: default; }
+  /* The pictures lead; the button under the pointer stands out. */
+  .get:hover, .get:focus { background: var(--accent); color: var(--accent-text); }
+  .get[data-blep-state]:not([data-blep-state="idle"]) { background: var(--track); color: var(--text); }
+  .get[data-blep-state="done"], .get[data-blep-state="handed"] { color: var(--ok); }
+  .get[data-blep-state="refused"], .get[data-blep-state="failed"], .get[data-blep-state="unreachable"] { color: var(--bad); }
+  .get[data-blep-state="downloading"] {
+    background: linear-gradient(to right, var(--accent) var(--blep-progress, 0%), var(--track) var(--blep-progress, 0%));
+  }
+  .why { margin: 6px 0 0; color: var(--bad); font-size: 13px; line-height: 1.4; overflow-wrap: break-word; word-break: break-word; }
+
+  .note { max-width: 640px; margin: 48px auto 0; padding: 28px; border: 1px dashed var(--line); border-radius: 16px; color: var(--muted); text-align: center; }
+  .note p { margin: 0; }
+  .note button, .note a, .more {
+    display: inline-block; min-height: 52px; margin-top: 18px; padding: 13px 26px; border: 0; border-radius: 12px;
+    background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+  }
+  .more { display: block; margin: 32px auto 0; background: var(--track); color: var(--text); }
+  .cut { margin: 24px 0 0; color: var(--muted); font-size: 14px; text-align: center; }
+  .busy main > * { transition: opacity .2s; }
+  .busy .folders, .busy .shelf { opacity: .45; }
+
+  @media (max-width: 700px) {
+    main { padding: 22px 16px 48px; }
+    header { flex-wrap: wrap; }
+    input { width: 100%; margin: 16px 0 0; }
+    h1 { font-size: 23px; }
+    .shelf { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); grid-gap: 16px; }
+    .cover b { font-size: 40px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <a class="home" href="/"><img src="/favicon.svg" alt="blep" width="44" height="44"></a>
+    <div class="title">
+      <h1 id="name"></h1>
+      <nav id="path"></nav>
+    </div>
+    <input id="find" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" hidden>
+  </header>
+  <div class="folders" id="folders"></div>
+  <div class="shelf" id="shelf"></div>
+  <button class="more" id="more" type="button" hidden></button>
+  <p class="cut" id="cut" hidden></p>
+  <div class="note" id="note" hidden><p id="notetext"></p><button id="again" type="button"></button><a id="setup" href="/#library" hidden></a></div>
+</main>
+<script src="/blep.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  /* Every word on this page, in one place. {n} and {q} are filled in. */
+  var T = {
+    title: "Library",
+    find: "Search this folder",
+    install: "Install",
+    more: "Show more",
+    loading: "Loading\u2026",
+    empty: "There are no packages in this folder.",
+    nothing: "Nothing here has \u201c{q}\u201d in its name.",
+    unset: "No file server is set up yet. Give blep its address, and your packages appear here.",
+    setup: "Set it up",
+    again: "Try again",
+    away: "blep does not answer. Start it on the console and try again.",
+    cut: "This folder has more than blep can show. Put some of it into folders of its own."
+  };
+  var CHUNK = 60;            /* cards made at a time */
+
+  var $ = function (id) { return document.getElementById(id); };
+  var all = [], shown = [], made = 0, here = "", asked = 0;
+  var titles = {};           /* by link: what a package says it is */
+  var called = {};           /* by path: the names of folders */
+  var waiting = [], reading = false;
+
+  function get(path) {
+    return new Promise(function (resolve, reject) {
+      var x = new XMLHttpRequest();
+      x.open("GET", path);
+      x.timeout = 45000;
+      x.onload = function () {
+        try { resolve(JSON.parse(x.responseText)); } catch (e) { reject(e); }
+      };
+      x.onerror = x.ontimeout = reject;
+      x.send();
+    });
+  }
+
+  function text(el, value) { el.textContent = value; return el; }
+
+  function make(tag, cls, value) {
+    var el = document.createElement(tag);
+    if (cls) { el.className = cls; }
+    if (value) { el.textContent = value; }
+    return el;
+  }
+
+  function size(n) {
+    var units = ["B", "KB", "MB", "GB", "TB"], i = 0;
+    while (n >= 1024 && i < 4) { n /= 1024; i++; }
+    return (n >= 100 || i === 0 ? n.toFixed(0) : n.toFixed(1)) + " " + units[i];
+  }
+
+  function plain(name) { return name.replace(/\.pkg$/i, ""); }
+
+  /* Two letters for a package without a picture, or a letter and its
+     number ("Game 12": G12). */
+  function letters(name) {
+    var words = name.replace(/\[[^\]]*\]|\([^)]*\)/g, " ").split(/[^0-9A-Za-z\u00c0-\uffff]+/).filter(Boolean);
+    var second = words[1] || "";
+    return ((words[0] || name).charAt(0) + (/^\d{1,3}$/.test(second) ? second : second.charAt(0))).toUpperCase();
+  }
+
+  function picture(card, url, done) {
+    if (!url || card.img) { if (done) { done(); } return; }
+    card.img = make("img");
+    card.img.alt = "";
+    card.img.onload = function () { card.img.className = "in"; card.letters.hidden = true; if (done) { done(); } };
+    card.img.onerror = function () {
+      card.cover.removeChild(card.img);
+      card.img = null;
+      if (done) { done(); }
+    };
+    card.img.src = url;
+    card.cover.appendChild(card.img);
+  }
+
+  /* What the package itself says: its name, and a picture when the server
+     has none. done is called when the picture is there, or is not to come. */
+  function apply(card, t, done) {
+    if (t.name && !card.item.title) {
+      text(card.name, t.name);
+      card.meta.title = card.item.name;
+    }
+    picture(card, t.icon && !card.item.icon ?
+      "/api/library/cover?url=" + encodeURIComponent(card.item.url) : "", done);
+  }
+
+  /* Read one at a time, and only for cards that come into view: a folder can
+     have hundreds, and the console may be playing. */
+  function ready() {
+    reading = false;
+    next();
+  }
+
+  function next() {
+    var card;
+
+    if (reading || document.hidden) { return; }
+    while ((card = waiting.shift())) {
+      if (!document.documentElement.contains(card.el)) { continue; }
+      if (titles[card.item.url]) { apply(card, titles[card.item.url]); continue; }
+      break;
+    }
+    if (!card) { return; }
+    reading = true;
+    get("/api/library/title?url=" + encodeURIComponent(card.item.url)).then(function (t) {
+      if (!t.ok) { throw t; }
+      titles[card.item.url] = t;
+      apply(card, t, ready);
+    }).then(null, function () {
+      /* blep was busy with others: later once more */
+      card.tries = (card.tries || 0) + 1;
+      if (card.tries < 3) { waiting.push(card); }
+      setTimeout(ready, 2000);
+    });
+  }
+
+  var seen = "IntersectionObserver" in window ? new IntersectionObserver(function (list) {
+    list.forEach(function (entry) {
+      if (!entry.isIntersecting) { return; }
+      seen.unobserve(entry.target);
+      if (!entry.target.card.item.title || !entry.target.card.item.icon) { waiting.push(entry.target.card); }
+    });
+    next();
+  }, { rootMargin: "200px" }) : null;
+
+  function makeCard(item) {
+    var card = { item: item, el: make("div", "item"), cover: make("div", "cover") };
+    var get = make("button", "get", T.install);
+    var why = make("p", "why");
+    var label = item.title || plain(item.name);
+
+    card.el.card = card;
+    card.letters = make("b", "", letters(label));
+    card.letters.setAttribute("aria-hidden", "true");
+    card.cover.appendChild(card.letters);
+    card.name = make("div", "name", label);
+    card.meta = make("div", "meta", item.size ? size(item.size) : "");
+    get.type = "button";
+    get.setAttribute("data-blep-url", item.url);
+    get.setAttribute("aria-label", T.install + ": " + label);
+    if (item.title) { get.setAttribute("data-blep-name", item.title); }
+    if (item.icon) { get.setAttribute("data-blep-icon", item.icon); }
+    why.hidden = true;
+    get.addEventListener("blep:state", function (e) {
+      var d = e.detail;
+      var bad = d.state === "refused" || d.state === "failed" || d.state === "unreachable";
+      why.hidden = !bad || !d.detail;
+      text(why, bad ? d.detail : "");
+      get.setAttribute("aria-label", d.text + ": " + card.name.textContent);
+    });
+    [card.cover, card.name, card.meta, get, why].forEach(function (el) { card.el.appendChild(el); });
+    picture(card, item.icon);
+    return card.el;
+  }
+
+  function addCards() {
+    var end = Math.min(shown.length, made + CHUNK), part = document.createDocumentFragment(), list = [];
+
+    for (; made < end; made++) {
+      list.push(part.appendChild(makeCard(shown[made])));
+    }
+    $("shelf").appendChild(part);
+    $("more").hidden = made >= shown.length;
+    if (window.Blep) { window.Blep.enhance($("shelf")); }
+    if (seen) { list.forEach(function (el) { seen.observe(el); }); }
+  }
+
+  function note(value, again, setup) {
+    $("note").hidden = !value;
+    text($("notetext"), value || "");
+    $("again").hidden = !again;
+    $("setup").hidden = !setup;
+  }
+
+  function clear() {
+    if (seen) { seen.disconnect(); }
+    waiting = [];
+    made = 0;
+    text($("shelf"), "");
+  }
+
+  function filter() {
+    var words = $("find").value.toLowerCase().split(/\s+/).filter(Boolean);
+
+    shown = all.filter(function (item) {
+      var t = titles[item.url];
+      var name = (item.name + " " + (item.title || "") + " " + (t && t.name || "")).toLowerCase();
+      return words.every(function (w) { return name.indexOf(w) >= 0; });
+    });
+    clear();
+    addCards();
+    note(shown.length ? "" : all.length ? T.nothing.replace("{q}", $("find").value.trim()) :
+      $("folders").children.length ? "" : T.empty);
+  }
+
+  /* "Games/PS4%20Games/": a link for each part, and the last as a title. */
+  function showPath(name) {
+    var nav = $("path"), parts = here.split("/").filter(Boolean), path = "";
+
+    text(nav, "");
+    parts = parts.map(function (part) {
+      path += part + "/";
+      try { part = decodeURIComponent(part); } catch (e) {}
+      return { name: part, path: path };
+    });
+    text($("name"), parts.length ? called[here] || parts[parts.length - 1].name.replace(/\.json$/i, "") : name);
+    document.title = $("name").textContent;
+    if (parts.length) {
+      [{ name: name, path: "" }].concat(parts.slice(0, -1)).forEach(function (part, i) {
+        var b = make("button", "", part.name);
+        b.type = "button";
+        b.addEventListener("click", function () { go(part.path); });
+        if (i) { nav.appendChild(make("span", "", "/")); }
+        nav.appendChild(b);
+      });
+    }
+  }
+
+  var FOLDER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">' +
+               '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
+
+  function sorted(list) {
+    return list.sort(function (a, b) {
+      return (a.title || a.name).localeCompare(b.title || b.name, undefined, { numeric: true, sensitivity: "base" });
+    });
+  }
+
+  function show(data) {
+    showPath(data.name || T.title);
+    text($("folders"), "");
+    sorted(data.folders).forEach(function (f) {
+      called[f.path] = f.title || f.name;
+      var b = make("button");
+      b.type = "button";
+      b.innerHTML = FOLDER;
+      b.appendChild(make("span", "", f.title || f.name));
+      b.addEventListener("click", function () { go(f.path); });
+      $("folders").appendChild(b);
+    });
+    all = sorted(data.packages);
+    $("find").value = "";
+    $("find").hidden = all.length < 8;
+    $("cut").hidden = !data.truncated;
+    filter();
+  }
+
+  function load() {
+    var mine = ++asked;
+
+    here = location.hash.slice(1);
+    document.body.className = "busy";
+    if (!all.length && !$("folders").children.length) { note(T.loading); }
+    get("/api/library/list?path=" + encodeURIComponent(here)).then(function (data) {
+      if (mine !== asked) { return; }   /* another folder was opened */
+      document.body.className = "";
+      if (data.ok) {
+        show(data);
+        window.scrollTo(0, 0);
+        return;
+      }
+      fail(data.error, data.code === "library_unset");
+    }, function () {
+      if (mine !== asked) { return; }
+      document.body.className = "";
+      fail(T.away);
+    });
+  }
+
+  function fail(why, unset) {
+    all = [];
+    showPath($("name").textContent || T.title);
+    text($("folders"), "");
+    clear();
+    $("find").hidden = $("more").hidden = $("cut").hidden = true;
+    note(unset ? T.unset : why, !unset, unset);
+  }
+
+  function go(path) {
+    if (location.hash.slice(1) === path) { load(); } else { location.hash = path; }
+  }
+
+  text($("name"), T.title);
+  text($("more"), T.more);
+  text($("again"), T.again);
+  text($("setup"), T.setup);
+  text($("cut"), T.cut);
+  $("find").placeholder = T.find;
+  $("find").setAttribute("aria-label", T.find);
+  $("find").addEventListener("input", filter);
+  $("more").addEventListener("click", addCards);
+  $("again").addEventListener("click", load);
+  window.addEventListener("hashchange", load);
+  document.addEventListener("visibilitychange", next);
+  load();
+})();
+</script>
+</body>
+</html>

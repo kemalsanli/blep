@@ -1,0 +1,32 @@
+name: Tried on another firmware
+description: It worked, or it did not. Both help.
+title: "Firmware "
+labels: [firmware]
+body:
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware of the console, and how it was jailbroken
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of blep
+    validations:
+      required: true
+  - type: checkboxes
+    id: worked
+    attributes:
+      label: What worked
+      options:
+        - label: blep starts and shows its address
+        - label: A package installs from an http link
+        - label: A package installs from an https link
+        - label: The Downloads list shows the package's name and picture
+        - label: "\"Add blep to Media\" adds a tile that opens"
+        - label: The shelf of a file server
+  - type: textarea
+    id: notes
+    attributes:
+      label: What did not, and the log

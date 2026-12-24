@@ -1,0 +1,14 @@
+{
+ "name": "stackfix",
+ "version": "1.0.0",
+ "source": "https://github.com/kemalsanli/ps5-captcha-research",
+ "commit": "d42bd151d8e020a8b450d7a71b347171b329a371",
+ "license": "MIT",
+ "files": {
+  "LICENSE": "355b37b7028a4c7fa808f6a7f9305f9c78d29a776c8a794007e8b86a27c884de",
+  "stackfix.c": "1c66674bec290d65e4449141dd06e798dfa9dcbaa46e18ab3e0fb7bdc6d132f5",
+  "stackfix.h": "18397b7b6adc03f11c99fafe8daa261f8e150359cb01d28216f5d930ef989338",
+  "stackfix_ps5.c": "7b1ef3e38cacfe84db72ccd1e9cc284a1e1a6b68df53e2bf21d0623d78b79edf",
+  "stackfix_ps5.h": "1210fe907c740a2abcab794a79607a3e450299208aaa278949dfa05380105a25"
+ }
+}

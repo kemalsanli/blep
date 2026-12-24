@@ -1,0 +1,25 @@
+name: The standard
+description: Something is missing or unclear in docs/STANDARD.md, or your program follows it now
+labels: [standard]
+body:
+  - type: textarea
+    id: who
+    attributes:
+      label: What do you make, and what should work with what?
+      placeholder: A file manager that should install on any installer
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is the smallest thing that would do?
+      description: >-
+        A new field, code, state or rule, or a rule that says more clearly what it means. Rules have numbers, such as
+        I-6.
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: What check_standard.py says, if it is about an existing program
+      render: text
