@@ -712,7 +712,9 @@ sim_main(void *arg) {
    ps4      bytes=0-3; bytes=0-65535 five times; bytes=65536-7340031; then
             requests of 16 MiB from byte 7340032, two in flight.
    pause:<seconds>[:<MiB>]   ps5; after <MiB> (64) it stops reading for
-            that long, connections open, then goes on.
+            that long, connections open, then goes on. It stops at the start
+            of a request: the end of one can fit into the sockets' buffers
+            (10 MiB on Linux), and then no response is left hanging.
    cancel:<MiB>[:<seconds>]  ps5; after <MiB> it closes its connections;
             <seconds> (8) later it does not know the install any more.
    hold:<seconds>[:<MiB>]    ps5; the user pauses it under Downloads after
@@ -741,6 +743,7 @@ sim_main(void *arg) {
 #define PAT_PROBE    65536
 #define PAT_TAIL     (11u << 20)
 #define PAT_EMPTY_MAX 5      /* tries in a row that brought no byte */
+#define PAT_HANGS    (16u << 20)  /* more than the sockets' buffers take */
 
 typedef struct pattern {
   sim_t *s;
@@ -809,9 +812,10 @@ gen_check(const unsigned char *buf, size_t n, uint64_t pos, uint64_t *bad) {
   return 0;
 }
 
-/* Called after every read of the grid: the pause, the pace, the cancel. */
+/* Called after every read of the grid, with the bytes its request still has
+   to bring: the pause, the pace, the cancel. */
 static void
-pattern_pace(pattern_t *p, size_t n) {
+pattern_pace(pattern_t *p, size_t n, uint64_t left) {
   int64_t wait_until = 0, now = now_ms();
 
   pthread_mutex_lock(&p->lock);
@@ -819,7 +823,7 @@ pattern_pace(pattern_t *p, size_t n) {
   pthread_mutex_lock(&g_sim_lock);
   p->s->done = p->read_bytes < p->total ? p->read_bytes : p->total - 1;
   pthread_mutex_unlock(&g_sim_lock);
-  if(!strcmp(p->kind, "pause") && !p->paused &&
+  if(!strcmp(p->kind, "pause") && !p->paused && left >= PAT_HANGS &&
      p->read_bytes >= (uint64_t)(p->arg2 ? p->arg2 : 64) << 20) {
     p->paused = 1;
     p->pause_until = now + p->arg * 1000;
@@ -953,7 +957,7 @@ lane_get(lane_t *l, uint64_t first, uint64_t last, int grid) {
       }
       pos += (uint64_t)n;
       if(grid) {
-        pattern_pace(p, (size_t)n);
+        pattern_pace(p, (size_t)n, last + 1 - pos);
         if(p->hold && now_ms() < p->pause_until) {
           break;
         }
