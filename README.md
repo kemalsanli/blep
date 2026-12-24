@@ -116,18 +116,23 @@ repository is a source for it, so it also shows updates:
 2. Download **blep** from the list and launch it. To have it after every
    jailbreak, add it to the autoload list after kstuff.
 
-**By hand.** Get `blep_v0.12.0.elf` from
+**By hand.** Get `blep_v0.12.1.elf` from
 [Releases](https://github.com/kemalsanli/blep/releases) and send it to the ELF
 loader:
 
 ```sh
-nc -q0 <console> 9021 < blep_v0.12.0.elf          # Linux
-/usr/bin/nc <console> 9021 < blep_v0.12.0.elf     # macOS; Ctrl+C once the TV says that blep is ready
+nc -q0 <console> 9021 < blep_v0.12.1.elf          # Linux
+/usr/bin/nc <console> 9021 < blep_v0.12.1.elf     # macOS; Ctrl+C once the TV says that blep is ready
 ```
 
-The console shows *blep 0.12.0 ready: http://&lt;console&gt;:2537*. Open that
+The console shows *blep 0.12.1 ready: http://&lt;console&gt;:2537*. Open that
 address on your phone or computer. Give the console a fixed address in your
 router, so links keep working.
+
+Nothing on the TV? This version knows the firmwares up to 14.42, and on a newer
+one it ends without a word. Otherwise check the address and that the ELF loader
+runs. If blep got as far as starting, `/data/blep/log` on the console says so.
+[Status](#status) says on which firmwares it was tried.
 
 To update, start the new version: it replaces the running one.
 
@@ -188,7 +193,7 @@ without blep. [docs/API.md](docs/API.md#the-fast-relay) has the details.
 ## Status
 
 blep is new, and tested on one console so far: a PS5 with firmware 4.03 and
-kstuff-ng (2026-12-20 to 2026-12-24).
+kstuff-ng (2026-12-20 to 2026-12-25).
 
 Works there:
 
@@ -215,7 +220,8 @@ has what each version brought.
 
 ## Build
 
-Needs the [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk) (v0.50)
+Needs the [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk) (v0.50,
+with the newer start code that `tools/sdk_crt.sh <SDK directory>` puts into it)
 and LLVM with lld. On macOS: `brew install llvm lld`; the Makefile finds
 Homebrew's LLVM by itself.
 

@@ -19,6 +19,7 @@ import base64
 import http.client
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1118,7 +1119,8 @@ def test_without_tls_no_link_takes_the_fast_relay(env):
 def test_the_api_names_the_feature(env):
     with env.blep() as b:
         status, api = b.api("GET", "/api")
-        assert "fast-relay" in api["features"] and api["version"] == "0.12.0", api
+        made = re.search(r"^VERSION +:= (\S+)$", open(os.path.join(ROOT, "Makefile")).read(), re.M)[1]
+        assert "fast-relay" in api["features"] and api["version"] == made, api
         fast = b.fast()
         assert fast == {"windows": 0, "workers": 0, "connections": 0,
                         "mapped": 0, "reserved": 0, "cached": 0,

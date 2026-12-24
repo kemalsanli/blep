@@ -3,6 +3,14 @@
 The newest version first. `api` in [`GET /api`](docs/API.md#is-blep-running-get-api)
 is still 1: what worked with an earlier version works with this one.
 
+## 0.12.1 (2026-12-25)
+
+- **Knows firmware 14.23, 14.40 and 14.42.** 0.12.0 knew firmwares up to 14.22
+  and ended without a word on newer ones: no notice on the TV, and nothing at
+  port 2537. Tested on 4.03; on these new ones it waits for the first report.
+- blep itself is the same as in 0.12.0; the change is in the start code of the
+  PS5 Payload SDK.
+
 ## 0.12.0 (2026-12-24)
 
 The first public release. blep installs PKG files on a jailbroken PS5 from a link.

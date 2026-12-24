@@ -7,7 +7,7 @@
 #define BLEP_VERSION_H
 
 #ifndef BLEP_VERSION
-#define BLEP_VERSION "0.12.0"
+#define BLEP_VERSION "0.12.1"
 #endif
 
 /* 2537 spells BLEP on a phone keypad, and no other PS5 payload is known to

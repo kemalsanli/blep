@@ -14,7 +14,7 @@
 # See README.md for the toolchain. Nothing here downloads: mbedTLS and the
 # root certificates are in third_party/, pinned by their manifests.
 
-VERSION  := 0.12.0
+VERSION  := 0.12.1
 BUILD    := build
 ELF      := blep.elf
 HOST_BIN := blep-host
@@ -175,7 +175,8 @@ $(BUILD)/ps5/libmbed.a: $(MBED_NAMES:%=$(BUILD)/ps5/mbed/%.o)
 	@echo "ar $@"
 	@$(AR) rcs $@ $^
 
-$(ELF): $(COMMON_SRC) $(PS5_SRC) $(HEADERS) $(BUILD)/ps5/libmbed.a Makefile
+$(ELF): $(COMMON_SRC) $(PS5_SRC) $(HEADERS) $(BUILD)/ps5/libmbed.a Makefile \
+        $(and $(PS5_PAYLOAD_SDK),$(wildcard $(PS5_PAYLOAD_SDK)/target/lib/crt1.o))
 	@test -n "$(PS5_PAYLOAD_SDK)" || { echo "error: set PS5_PAYLOAD_SDK, see README.md"; exit 1; }
 	$(CC) $(WARN) -O2 $(DEFS) -Wl,--build-id=md5 $(PS5_GC) -o $@ \
 	  $(COMMON_SRC) $(PS5_SRC) $(BUILD)/ps5/libmbed.a $(PS5_LIBS)

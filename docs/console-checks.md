@@ -28,9 +28,9 @@ the package.
 make send PS5_HOST=$PS5
 ```
 
-- [ ] The console shows *blep 0.12.0 ready: http://PS5:2537*.
+- [ ] The console shows *blep &lt;version&gt; ready: http://PS5:2537*.
 - [ ] `curl http://$PS5:2537/api` answers `{"name":"blep",…}`.
-- [ ] Sending the same ELF again shows *blep 0.12.0 is already running*.
+- [ ] Sending the same ELF again shows *blep &lt;version&gt; is already running*.
 
 ## 2. Direct, plain HTTP
 
@@ -598,7 +598,7 @@ launcher (`IV9999-FAKE00000_00-HOMEBREWLOADER01`, 18 MB, PS5 package).
 | 5 Direct HTTPS | pass | raw.githubusercontent.com; about twice as fast as the relay |
 | 6 Relay | pass | plain HTTP and HTTPS; the downloader accepts `http://127.0.0.1` |
 | 7 Errors | pass | 404, an HTML page, an unreachable host, a self link: refused by the check |
-| 8 Rest mode | not run | |
+| 8 Rest mode | part | blep answers and installs after waking (0.12.0, 2026-12-25); not tried during an install |
 
 A large one the same night: a 10.36 GB PS5 package from a Caddy server on the
 LAN, sent with `echo URL | nc`. It went direct, downloaded at about 98 MB/s
@@ -749,11 +749,28 @@ logs every answer of the installer, once direct and once through the relay:
 - Before this, blep showed a paused download as running, and a cancelled one as
   *handed* after a minute, in which the same link was not taken again.
 
+Rest mode, 2026-12-24 to 25, with blep 0.12.0 running and no install under way:
+
+- Going to rest mode, `accept` failed with errno 163 five times in a second;
+  blep opened its port again. After about four hours of rest mode it answered
+  at once, and an 18 MB package was installed through the relay without
+  starting blep again.
+- The clock's last check had failed (the network was off already), and the
+  clock was 3 seconds fast after waking.
+
+blep 0.12.1, 2026-12-25, with the ELF of the release, on 4.03:
+
+- Sent while 0.12.0 ran, it took its place in 4 seconds and set the clock. Sent
+  to a console without a running blep, it started too.
+- `check_standard.py installer … --install <link>`: 23 rules fine, none broken,
+  none skipped. The package was also installed directly, and cancelled once on
+  each route.
+
 Not yet run on a console: the `sceNetResolverStartNtoa` fallback of
 `platform_resolve`, which only runs on a firmware where `getaddrinfo`
 fails.
 
-Still open: rest mode; the iPhone Shortcut; an accepted install by image
+Still open: rest mode during an install; firmware 14.x; the iPhone Shortcut; an accepted install by image
 from an `https://` page in the console's browser (only a refusal was
 measured there; the 1×1 SVG answer is covered by the host tests).
 

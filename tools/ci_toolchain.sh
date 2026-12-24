@@ -1,7 +1,8 @@
 #!/bin/sh
 # What the console's build needs on Ubuntu 24.04, for .github/workflows and for
 # you: the PS5 Payload SDK (this very file, checked by its sha256) in
-# /opt/ps5-payload-sdk, and LLVM from apt.llvm.org, signed with this very key. With this LLVM the ELF comes
+# /opt/ps5-payload-sdk, with the newer start code of tools/sdk_crt.sh, and LLVM
+# from apt.llvm.org, signed with this very key. With this LLVM the ELF comes
 # out as with Homebrew's of the same major version, but for the build ID:
 # `python3 tools/release.py --compare <elf> <elf>`.
 #
@@ -29,4 +30,5 @@ echo "deb [signed-by=/etc/apt/keyrings/llvm.gpg] https://apt.llvm.org/noble/ llv
 sudo apt-get -qq update
 sudo apt-get -qq install -y unzip "clang-$llvm" "lld-$llvm" "llvm-$llvm" > /dev/null
 sudo unzip -q -o -d /opt "$work/sdk.zip"
+LLVM_CONFIG="/usr/lib/llvm-$llvm/bin/llvm-config" SUDO=sudo "$(dirname "$0")/sdk_crt.sh" /opt/ps5-payload-sdk
 "/usr/lib/llvm-$llvm/bin/clang" --version
