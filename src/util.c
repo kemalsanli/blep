@@ -20,8 +20,8 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 
+#include "json.h"
 #include "util.h"
-
 
 void
 sb_init(sbuf_t *sb, char *buf, size_t cap) {
@@ -242,23 +242,12 @@ skip_ws(const char *p) {
   return p;
 }
 
-/* Position after "key": , or NULL. */
+/* The value of a member of the first object in the text, or NULL: its own,
+   because what other programs put into it can hold the same name. */
 static const char *
 find_key(const char *json, const char *key) {
-  size_t key_len = strlen(key);
-  const char *p = json;
-
-  while((p=strchr(p, '"'))) {
-    p++;
-    if(!strncmp(p, key, key_len) && p[key_len] == '"') {
-      const char *q = skip_ws(p + key_len + 1);
-
-      if(*q == ':') {
-        return skip_ws(q + 1);
-      }
-    }
-  }
-  return NULL;
+  return (json=strchr(json, '{')) ?
+    json_member(json, json + strlen(json), key) : NULL;
 }
 
 int

@@ -126,7 +126,6 @@ reason(int status) {
   case 416: return "Range Not Satisfiable";
   case 431: return "Request Header Fields Too Large";
   case 500: return "Internal Server Error";
-  case 501: return "Not Implemented";
   case 502: return "Bad Gateway";
   case 503: return "Service Unavailable";
   }
@@ -626,7 +625,8 @@ api_install(int fd, request_t *req, const char *query) {
   sbuf_t sb;
 
   if(req->own) {
-    respond_error(fd, req, 403, "a link leads back to blep");
+    respond_refusal(fd, req, 403, "a link leads back to blep", "bad_url",
+                    NULL);
     return;
   }
   if(!(ctx=calloc(1, sizeof(*ctx)))) {
@@ -721,6 +721,21 @@ api_install(int fd, request_t *req, const char *query) {
   free(ctx);
 }
 
+/* The settings, the log and what a file server lists are their owner's
+   business: only blep's own pages, and programs, get them. 0 after answering
+   anyone else. */
+static int
+for_own_page(int fd, request_t *req) {
+  req->no_cors = 1;
+  if(req->foreign) {
+    respond_refusal(fd, req, 403, "only blep's own page can ask for "
+                    "this; open it by the console's address",
+                    "own_page", NULL);
+    return 0;
+  }
+  return 1;
+}
+
 /* GET: the debrid settings, never the token. POST {"service", "token"}:
    checks the token with the service and keeps it; "" removes it. */
 static void
@@ -728,6 +743,9 @@ api_debrid(int fd, request_t *req, int post) {
   char json[512], err[200], service[32] = "", token[160] = "";
   sbuf_t sb;
 
+  if(!for_own_page(fd, req)) {
+    return;
+  }
   if(post) {
     const char *body = req->body ? req->body : "";
 
@@ -762,6 +780,9 @@ api_browser(int fd, request_t *req, int post) {
   char json[512], err[128];
   sbuf_t sb;
 
+  if(!for_own_page(fd, req)) {
+    return;
+  }
   sb_init(&sb, json, sizeof(json));
   sb_printf(&sb, "{\"ok\":true,");
   if(post) {
@@ -789,26 +810,15 @@ static void
 api_tile(int fd, request_t *req, int post) {
   char err[160];
 
+  if(!for_own_page(fd, req)) {
+    return;
+  }
   if(post && tile_add(TILE_BLEP, "blep", err, sizeof(err))) {
     respond_refusal(fd, req, 409, err, "tile", NULL);
   } else {
     respond_json(fd, req, 200, tile_added(TILE_BLEP, "blep") ? "{\"ok\":true,\"added\":true}" :
                  "{\"ok\":true,\"added\":false}");
   }
-}
-
-/* What a file server lists is its owner's business: only blep's own pages,
-   and programs, get it. 0 after answering anyone else. */
-static int
-for_own_page(int fd, request_t *req) {
-  req->no_cors = 1;
-  if(req->foreign) {
-    respond_refusal(fd, req, 403, "only blep's own page can ask for "
-                    "this; open it by the console's address",
-                    "library", NULL);
-    return 0;
-  }
-  return 1;
 }
 
 static void
@@ -1122,14 +1132,6 @@ http_date(char *out, size_t outsz) {
   strftime(out, outsz, "%a, %d %b %Y %H:%M:%S GMT", &tm);
 }
 
-/* The first byte of a "bytes S-E/T" Content-Range. */
-static uint64_t
-range_start(const char *content_range) {
-  const char *p = strstr(content_range, "bytes");
-
-  return p ? strtoull(p + 5, NULL, 10) : 0;
-}
-
 /* The head of a relay response. length < 0: none is announced, and the
    connection closes at the end. Returns -1 when the client is gone.
 
@@ -1177,7 +1179,7 @@ static void
 relay_legacy(int fd, request_t *req, const char *url) {
   int64_t busy_until = now_ms() + RELAY_BUSY_MS;
   char err[256];
-  uint64_t start = 0, total = 0, sent = 0, reported = 0;
+  uint64_t total = 0, sent = 0, reported = 0;
   fetch_head_t fh;
   fetch_t *f;
   char *buf;
@@ -1208,7 +1210,6 @@ relay_legacy(int fd, request_t *req, const char *url) {
   if(fh.status == 206 && fh.content_range[0]) {
     const char *slash = strchr(fh.content_range, '/');
 
-    start = range_start(fh.content_range);
     total = slash ? strtoull(slash + 1, NULL, 10) : 0;
   } else if(fh.status == 200 && fh.length > 0) {
     total = (uint64_t)fh.length;
@@ -1224,7 +1225,7 @@ relay_legacy(int fd, request_t *req, const char *url) {
     platform_fetch_close(f);
     jobs_fetch_slot_give();
     if(fh.status < 300) {
-      jobs_relay_progress(url, start, 0, total);
+      jobs_relay_progress(url, 0, total);
     }
     return;
   }
@@ -1252,11 +1253,11 @@ relay_legacy(int fd, request_t *req, const char *url) {
     }
     sent += (uint64_t)r;
     if(sent - reported >= 4 * 1024 * 1024) {
-      jobs_relay_progress(url, start, sent, total);
+      jobs_relay_progress(url, sent - reported, total);
       reported = sent;
     }
   }
-  jobs_relay_progress(url, start, sent, total);
+  jobs_relay_progress(url, sent - reported, total);
   if(r < 0 || (fh.length >= 0 && sent != (uint64_t)fh.length)) {
     platform_log("relay: transfer stopped after %llu bytes",
                  (unsigned long long)sent);
@@ -1269,7 +1270,7 @@ relay_legacy(int fd, request_t *req, const char *url) {
 
 typedef struct relay_progress {
   const char *url;
-  uint64_t start, total, reported;
+  uint64_t total, reported;
 } relay_progress_t;
 
 static void
@@ -1277,7 +1278,7 @@ relay_progress(void *arg, uint64_t sent) {
   relay_progress_t *p = arg;
 
   if(sent - p->reported >= 4 * 1024 * 1024) {
-    jobs_relay_progress(p->url, p->start, sent, p->total);
+    jobs_relay_progress(p->url, sent - p->reported, p->total);
     p->reported = sent;
   }
 }
@@ -1397,17 +1398,16 @@ serve_relay(int fd, request_t *req, const char *path) {
   }
   if(!fq) {
     if(status < 300) {
-      jobs_relay_progress(url, first, 0, info.total);
+      jobs_relay_progress(url, 0, info.total);
     }
     return;
   }
   progress.url = url;
-  progress.start = first;
   progress.total = info.total;
   progress.reported = 0;
   sent = fast_send(fq, fd, relay_progress, &progress, &complete);
   fast_end(fq);
-  jobs_relay_progress(url, first, sent, info.total);
+  jobs_relay_progress(url, sent - progress.reported, info.total);
   if(!complete) {
     /* A short response: the client must see it end. The installer then
        asks for the rest from the first byte it did not get. */
@@ -1549,7 +1549,7 @@ parse_head(char *buf, request_t *req) {
   }
   header_value(buf, "Transfer-Encoding", value, sizeof(value));
   if(value[0]) {
-    return 501;   /* chunked bodies are not supported */
+    return 411;              /* chunked bodies are not supported */
   }
   header_value(buf, "Content-Length", value, sizeof(value));
   if(value[0]) {
@@ -1712,7 +1712,7 @@ dispatch(int fd, request_t *req) {
             !strcmp(path, "/api/library/cover") ||
             !strcmp(path, "/api/library/tile") ||
             !strcmp(path, "/api/quit") || !strncmp(path, "/relay/", 7)) {
-    respond_error(fd, req, 405, "method not allowed");
+    respond_refusal(fd, req, 405, "method not allowed", "bad_request", NULL);
   } else {
     respond_error(fd, req, 404, "not found");
   }
@@ -1807,12 +1807,16 @@ serve_http(int fd, char *buf, size_t len, int local) {
     memset(&req, 0, sizeof(req));
     req.local = local;
     if((status=parse_head(buf, &req))) {
-      respond_error(fd, NULL, status, "malformed request");
+      req.keep_alive = 0;
+      respond_refusal(fd, &req, status, status == 411 ?
+                      "send the request with a Content-Length, not in chunks" :
+                      "malformed request", "bad_request", NULL);
       return;
     }
     if(req.content_length > BODY_MAX) {
       req.keep_alive = 0;
-      respond_error(fd, &req, 413, "request body too large");
+      respond_refusal(fd, &req, 413, "request body too large", "bad_request",
+                      NULL);
       return;
     }
 

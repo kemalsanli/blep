@@ -83,6 +83,15 @@ else
 endif
 HOST_LIBS  := $(BUILD)/host/libmbed.a -lpthread
 
+# The compiler of the desktop build and the tests. GCC also warns where
+# snprintf() may cut a text off; blep means it to, and checks the length
+# where it matters.
+HOST_CC   ?= cc
+HOST_WARN := $(WARN)
+ifeq ($(findstring clang,$(shell $(HOST_CC) --version)),)
+    HOST_WARN += -Wno-format-truncation
+endif
+
 # The SDK finds clang through llvm-config; Homebrew keeps it off PATH.
 ifeq ($(origin LLVM_CONFIG),undefined)
     LLVM_CONFIG := $(firstword $(wildcard /opt/homebrew/opt/llvm/bin/llvm-config \
@@ -148,7 +157,7 @@ $(BUILD)/roots_der.h: third_party/roots/cacert.pem third_party/roots/MANIFEST.js
 $(BUILD)/host/mbed/%.o: $(MBED_DIR)/library/%.c $(MBED_DEPS)
 	@mkdir -p $(@D)
 	@echo "cc $<"
-	@cc $(MBED_FLAGS) -c -o $@ $<
+	@$(HOST_CC) $(MBED_FLAGS) -c -o $@ $<
 
 $(BUILD)/host/libmbed.a: $(MBED_NAMES:%=$(BUILD)/host/mbed/%.o)
 	@rm -f $@
@@ -174,9 +183,9 @@ $(ELF): $(COMMON_SRC) $(PS5_SRC) $(HEADERS) $(BUILD)/ps5/libmbed.a Makefile
 	@echo "built $@ $(VERSION)"
 
 # The file of a GitHub release, and the catalog that Payload Manager reads
-# (tools/release.py). The date is the release's; with it, the same SDK and the
-# same LLVM the file comes out the same, byte for byte.
-RELEASE_DATE ?= $(shell date -u +%Y-%m-%d)
+# (tools/release.py). The date is the one in CHANGELOG.md; with it, the same
+# SDK and the same LLVM the file comes out the same, byte for byte.
+RELEASE_DATE ?= $(shell sed -n 's/^.. $(VERSION) (\([0-9-]*\))$$/\1/p' CHANGELOG.md)
 RELEASE_ELF  := release/blep_v$(VERSION).elf
 release:
 	@mkdir -p release
@@ -185,17 +194,23 @@ release:
 	  SOURCE_DATE_EPOCH=$$(python3 -c 'import calendar, sys, time; print(calendar.timegm(time.strptime(sys.argv[1], "%Y-%m-%d")))' $(RELEASE_DATE))
 	python3 tools/release.py $(RELEASE_ELF) $(VERSION) $(RELEASE_DATE)
 
+# For .github/workflows/release.yml: `make -s version`.
+version:
+	@echo $(VERSION)
+release-date:
+	@echo $(RELEASE_DATE)
+
 host: $(HOST_BIN)
 
 $(HOST_BIN): $(COMMON_SRC) src/platform_host.c $(HEADERS) $(BUILD)/host/libmbed.a Makefile
-	cc $(WARN) -O1 -g -DBLEP_HOST $(DEFS) $(HOST_GC) -o $@ $(COMMON_SRC) src/platform_host.c $(HOST_LIBS)
+	$(HOST_CC) $(HOST_WARN) -O1 -g -DBLEP_HOST $(DEFS) $(HOST_GC) -o $@ $(COMMON_SRC) src/platform_host.c $(HOST_LIBS)
 
 # A command-line client on http.c and tls.c, for tests/test_tls.py.
 HTTPC     := $(BUILD)/host/httpc
-HTTPC_SRC := tests/httpc.c src/http.c src/http_parse.c src/tls.c src/util.c \
+HTTPC_SRC := tests/httpc.c src/http.c src/http_parse.c src/tls.c src/util.c src/json.c \
              src/journal.c src/platform_host.c
 $(HTTPC): $(HTTPC_SRC) $(HEADERS) $(BUILD)/host/libmbed.a Makefile
-	cc $(WARN) -O1 -g -DBLEP_HOST $(DEFS) $(HOST_GC) -o $@ $(HTTPC_SRC) $(HOST_LIBS)
+	$(HOST_CC) $(HOST_WARN) -O1 -g -DBLEP_HOST $(DEFS) $(HOST_GC) -o $@ $(HTTPC_SRC) $(HOST_LIBS)
 
 # Unit tests: the fast relay's window.c alone with a scripted clock, and
 # fast.c's threads against a scripted server (THREAD_ROUNDS rounds); the
@@ -207,16 +222,16 @@ WINDOW_SRC    := tests/unit/test_window.c src/window.c
 CLOCK_SRC     := tests/unit/test_clock.c src/clock.c
 THREADS_SRC   := tests/unit/test_fast_threads.c src/fast.c src/fast_parse.c \
                  src/window.c src/http.c src/http_parse.c src/tls.c \
-                 src/util.c src/journal.c src/platform_host.c
+                 src/util.c src/json.c src/journal.c src/platform_host.c
 THREAD_ROUNDS ?= 1000
 $(UNIT_WINDOW): $(WINDOW_SRC) src/window.h Makefile
 	@mkdir -p $(@D)
-	cc $(WARN) -O1 -g -Isrc -o $@ $(WINDOW_SRC)
+	$(HOST_CC) $(HOST_WARN) -O1 -g -Isrc -o $@ $(WINDOW_SRC)
 $(UNIT_THREADS): $(THREADS_SRC) $(HEADERS) $(BUILD)/host/libmbed.a Makefile
-	cc $(WARN) -O1 -g -DBLEP_HOST $(DEFS) $(HOST_GC) -o $@ $(THREADS_SRC) $(HOST_LIBS)
+	$(HOST_CC) $(HOST_WARN) -O1 -g -DBLEP_HOST $(DEFS) $(HOST_GC) -o $@ $(THREADS_SRC) $(HOST_LIBS)
 $(UNIT_CLOCK): $(CLOCK_SRC) src/clock.h src/util.h Makefile
 	@mkdir -p $(@D)
-	cc $(WARN) -O1 -g -Isrc -o $@ $(CLOCK_SRC)
+	$(HOST_CC) $(HOST_WARN) -O1 -g -Isrc -o $@ $(CLOCK_SRC)
 
 test: check-vendored check-release $(HOST_BIN) $(HTTPC) $(UNIT_WINDOW) $(UNIT_THREADS) $(UNIT_CLOCK)
 	$(UNIT_WINDOW)
@@ -228,10 +243,14 @@ test: check-vendored check-release $(HOST_BIN) $(HTTPC) $(UNIT_WINDOW) $(UNIT_TH
 	python3 tests/test_fast.py ./$(HOST_BIN)
 	python3 tests/test_browser.py ./$(HOST_BIN)
 	python3 tests/test_captcha.py ./$(HOST_BIN)
+	python3 tests/test_native.py ./$(HOST_BIN)
+	if command -v node > /dev/null; then node tests/test_blepjs.js; else echo 'no node: test_blepjs.js is left out'; fi
 	python3 tests/test_tile.py ./$(HOST_BIN)
 	python3 tests/test_titles.py ./$(HOST_BIN)
 	python3 tests/test_library.py ./$(HOST_BIN)
 	python3 tests/test_journal.py ./$(HOST_BIN)
+	python3 tests/test_standard.py ./$(HOST_BIN)
+	python3 tests/test_release.py
 
 check-release:
 	python3 tools/release.py --check $(VERSION)
@@ -245,7 +264,7 @@ check-vendored:
 # ThreadSanitizer. Any report fails the run.
 SAN_DIR := $(BUILD)/san
 SAN_SRC := $(COMMON_SRC) src/platform_host.c
-SAN_CC   = cc -g -O1 -fno-omit-frame-pointer -DBLEP_HOST $(DEFS)
+SAN_CC   = $(HOST_CC) -g -O1 -fno-omit-frame-pointer -DBLEP_HOST $(DEFS)
 SAN_TESTS = $(SAN_DIR)/test_window-$(1) && \
             $(SAN_DIR)/test_fast_threads-$(1) $(THREAD_ROUNDS) && \
             $(SAN_DIR)/test_clock-$(1) && \
@@ -258,6 +277,8 @@ SAN_TESTS = $(SAN_DIR)/test_window-$(1) && \
             python3 tests/test_tile.py $(SAN_DIR)/blep-$(1) && \
             python3 tests/test_titles.py $(SAN_DIR)/blep-$(1) && \
             python3 tests/test_library.py $(SAN_DIR)/blep-$(1) && \
+            python3 tests/test_standard.py $(SAN_DIR)/blep-$(1) && \
+            python3 tests/test_native.py $(SAN_DIR)/blep-$(1) && \
             python3 tests/test_journal.py $(SAN_DIR)/blep-$(1)
 # mbedTLS itself is linked as built for the desktop, without sanitizers;
 # blep's own files, tls.c and http.c included, are instrumented.
@@ -297,10 +318,10 @@ FUZZ_TARGETS ?= fuzz_util fuzz_http fuzz_client fuzz_range fuzz_title \
 FUZZ_CC      := $(dir $(LLVM_CONFIG))clang -g -O1 -fsanitize=fuzzer,address,undefined -Isrc
 fuzz:
 	@mkdir -p $(foreach t,$(FUZZ_TARGETS),$(BUILD)/fuzz/corpus-$(t))
-	$(FUZZ_CC) -o $(BUILD)/fuzz/fuzz_util tests/fuzz/fuzz_util.c src/util.c
+	$(FUZZ_CC) -o $(BUILD)/fuzz/fuzz_util tests/fuzz/fuzz_util.c src/util.c src/json.c
 	$(FUZZ_CC) -o $(BUILD)/fuzz/fuzz_http tests/fuzz/fuzz_http.c src/http_parse.c
 	$(FUZZ_CC) -DBLEP_VERSION='"fuzz"' -o $(BUILD)/fuzz/fuzz_client tests/fuzz/fuzz_client.c \
-	  src/http.c src/http_parse.c src/util.c
+	  src/http.c src/http_parse.c src/util.c src/json.c
 	$(FUZZ_CC) -o $(BUILD)/fuzz/fuzz_range tests/fuzz/fuzz_range.c src/fast_parse.c
 	$(FUZZ_CC) -o $(BUILD)/fuzz/fuzz_title tests/fuzz/fuzz_title.c src/title_parse.c \
 	  src/json.c src/util.c
@@ -318,4 +339,4 @@ send:
 clean:
 	rm -rf $(BUILD) $(ELF) $(HOST_BIN) $(HOST_BIN).dSYM
 
-.PHONY: all host release test sanitize fuzz send clean soak check-vendored check-release
+.PHONY: all host release version release-date test sanitize fuzz send clean soak check-vendored check-release

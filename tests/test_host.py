@@ -421,9 +421,21 @@ def test_duplicate_is_reported(env):
 
 
 def test_chunked_body_refused(env):
-    status, _, _ = request(env, "POST", "/api/install", body=None,
-                           headers={"Transfer-Encoding": "chunked"})
-    assert status == 501, status
+    status, headers, data = request(env, "POST", "/api/install", body=None,
+                                    headers={"Transfer-Encoding": "chunked"})
+    assert status == 411 and json.loads(data)["code"] == "bad_request", (status, data)
+    assert "Content-Length" in json.loads(data)["error"], data
+
+
+def test_only_the_objects_own_fields_count(env):
+    """Another program's field can hold the same names."""
+    mine, other = env.url("f"), env.url("f")
+    status, res = api(env, "POST", "/api/install", json.dumps({
+        "source": {"url": other, "name": "NAS", "urls": [other], "check": False}, "a": [{"url": other}, '"url":"x"'],
+        "url": mine, "sender": {"name": "My tool", "icon": "http://x.test/a.png", "notify": True, "packages": [other]}}))
+    assert status == 200 and len(res["ids"]) == 1, res
+    job = api(env, "GET", f"/api/jobs/{res['ids'][0]}")[1]
+    assert job["url"] == mine and job["name"] not in ("NAS", "My tool") and job["icon"] == "", job
 
 
 def test_bad_requests(env):

@@ -163,7 +163,7 @@ def path_of_state(s):
 def test_other_sites_cannot_read_it(s):
     for headers in ({"Origin": "http://evil.test"}, {"Sec-Fetch-Site": "cross-site"}, {"Host": "evil.test"}):
         status, head, body = request(s, "GET", "/api/log", None, headers)
-        assert status == 403 and json.loads(body)["code"] == "library", (headers, status)
+        assert status == 403 and json.loads(body)["code"] == "own_page", (headers, status)
     assert "Access-Control-Allow-Origin" not in request(s, "GET", "/api/log")[1]
     assert urllib.parse.urlparse(s.base).hostname not in request(s, "GET", "/api")[2].decode().split("features")[1]
 

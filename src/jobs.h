@@ -68,10 +68,9 @@ void jobs_format_size(uint64_t bytes, char *out, size_t outsz);
 /* 1 when url points back at this blep, which would loop. */
 int jobs_link_is_self(const char *url);
 
-/* The relay served bytes [start, start + bytes) of link; total is the
-   file size when known. */
-void jobs_relay_progress(const char *url, uint64_t start, uint64_t bytes,
-                         uint64_t total);
+/* The relay served so many bytes more of link; total is the file size when
+   known. */
+void jobs_relay_progress(const char *url, uint64_t bytes, uint64_t total);
 
 /* What the list of jobs knows of link, for the fast relay: the
    connections the debrid service allows, whether the link may be handed

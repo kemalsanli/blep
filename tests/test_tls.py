@@ -574,7 +574,11 @@ def test_receive_buffer_is_asked_for_and_reported(env):
     url = env.url("plain", "/f/game.pkg")
     plain = env.httpc("--range", "bytes=0-9", url)[0]
     big = env.httpc("--rcvbuf", 524288, "--range", "bytes=0-9", url)[0]
-    assert big["rcvbuf"] >= 524288 and big["rcvbuf"] != plain["rcvbuf"], (plain, big)
+    most = 524288
+    if os.path.exists("/proc/sys/net/core/rmem_max"):       # Linux gives no more than this
+        with open("/proc/sys/net/core/rmem_max") as f:
+            most = min(most, int(f.read()))
+    assert big["rcvbuf"] >= most and big["rcvbuf"] != plain["rcvbuf"], (plain, big)
 
 
 def test_redirects_only_when_asked(env):

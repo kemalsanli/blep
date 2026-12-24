@@ -298,6 +298,7 @@ clock_main(void *arg) {
   for(;;) {
     sleep_ms(check() ? SNTP_RETRY_MS : SNTP_EVERY_MS);
   }
+  return NULL;    /* never; GCC asks for it */
 }
 
 /* The servers to ask, in order. */

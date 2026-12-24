@@ -1,0 +1,94 @@
+# From a tag to an update in Payload Manager.
+#
+# 1. Push a tag v<version>. This builds blep_v<version>.elf and puts it into a
+#    draft release, which only the owner sees. Try that file on a console.
+# 2. Publish the release. This builds the ELF once more from the tag, compares
+#    it with the published file, and only then writes payloads.json on main:
+#    Payload Manager offers what is really there, and what this source makes.
+#
+# A release made by hand works too: step 2 does not mind where the file is from
+# as long as it is the same. Nothing is written when anything is wrong, and
+# Payload Manager stays with the version before.
+#
+# If main is protected one day, this job may no longer push to it: then run
+# `make release` on the tag and commit payloads.json yourself.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [released]          # not for a pre-release
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.event_name }}
+env:
+  PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
+  LLVM_CONFIG: /usr/lib/llvm-23/bin/llvm-config
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ github.event.release.tag_name || github.ref_name }}
+jobs:
+  draft:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: tools/ci_toolchain.sh         # first: the Makefile reads the SDK's
+      - name: The tag is this source's version
+        run: test "$TAG" = "v$(make -s version)" && make check-release
+      - run: make release
+      - name: Draft the release
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "$TAG has a release already; nothing to do." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 tools/release.py --notes "release/blep_$TAG.elf" "${TAG#v}" > notes.md
+          gh release create "$TAG" --draft --verify-tag --title "blep ${TAG#v}" --notes-file notes.md "release/blep_$TAG.elf"
+          echo "The draft of $TAG is ready: try its ELF on a console, then publish it." >> "$GITHUB_STEP_SUMMARY"
+  catalog:
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - run: tools/ci_toolchain.sh         # first: the Makefile reads the SDK's
+      - name: The tag is this source's version
+        run: test "$TAG" = "v$(make -s version)" && make check-release
+      - run: make release
+      - name: The published file is what this source makes
+        run: |
+          gh release download "$TAG" --pattern "blep_$TAG.elf" --dir published
+          python3 tools/release.py --compare "published/blep_$TAG.elf" "release/blep_$TAG.elf"
+      - name: Payload Manager's list on main
+        run: |
+          date=$(make -s release-date)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for try in 1 2 3; do         # somebody may push to main meanwhile
+            git fetch -q origin main
+            git checkout -q -f -B main origin/main
+            python3 tools/release.py "published/blep_$TAG.elf" "${TAG#v}" "$date"
+            make check-release
+            if git diff --quiet -- payloads.json icons.json; then
+              echo "payloads.json has $TAG already." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            git commit -q -m "payloads.json: blep ${TAG#v} is out" -- payloads.json icons.json
+            if git push -q origin main; then
+              echo "payloads.json names $TAG now." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep $((try * 5))
+          done
+          echo "::error::main does not take the commit; payloads.json is as before."
+          exit 1
+      - name: What Payload Manager will download
+        run: python3 tools/release.py --download

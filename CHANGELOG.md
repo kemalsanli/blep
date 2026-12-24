@@ -5,8 +5,11 @@ is still 1: what worked with an earlier version works with this one.
 
 ## 0.12.0 (2026-12-24)
 
-The first public release.
+The first public release. blep installs PKG files on a jailbroken PS5 from a link.
 
+- **A standard:** what pages, apps, file servers and installers agree on, so that
+  they work together ([docs/STANDARD.md](docs/STANDARD.md)). With a program that
+  checks whether yours follows it, and the smallest installer that does.
 - **Installs from a link:** `http://` and `https://`, one or several, from a web
   page, an install link, a share sheet, a script or a button on your own page
   ([docs/INTEGRATION.md](docs/INTEGRATION.md)). Each link is checked first, and a
@@ -17,6 +20,8 @@ The first public release.
   blep brings none.
 - **Names and pictures:** the console's Downloads list shows what the package
   says it is, not a file name.
+- **In step with the console's Downloads list:** a download that you pause,
+  continue or cancel there shows as that on blep's page and on every button.
 - **A tile in the Media tab** for blep's page, with a QR code for your phone.
 - **File hosters** through your own Real-Debrid account, and links behind a
   check that you pass in the console's browser. Only `.pkg` files, no archives.
@@ -28,8 +33,6 @@ The first public release.
   you turn it on.
 - **A log** of installs and errors, 64 KiB at most, that is still there after a
   crash.
-- **A standard:** what pages, apps, file servers and other installers agree on, so
-  that they work together ([docs/STANDARD.md](docs/STANDARD.md)).
 
 Tested on a PS5 with firmware 4.03 and kstuff-lite. The
 [status](README.md#status) says what was not tried yet.

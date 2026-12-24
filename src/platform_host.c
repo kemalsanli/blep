@@ -595,6 +595,8 @@ typedef struct sim {
   char error_text[128];
   int finished;
   int cancelled;      /* by the user, on the console */
+  int held;           /* paused there */
+  int mute;           /* its status is never told */
   time_t finished_at;
 } sim_t;
 
@@ -712,8 +714,16 @@ sim_main(void *arg) {
    pause:<seconds>[:<MiB>]   ps5; after <MiB> (64) it stops reading for
             that long, connections open, then goes on.
    cancel:<MiB>[:<seconds>]  ps5; after <MiB> it closes its connections;
-            <seconds> (8) later it reports the install as cancelled.
+            <seconds> (8) later it does not know the install any more.
+   hold:<seconds>[:<MiB>]    ps5; the user pauses it under Downloads after
+            <MiB> (8): it closes its connections, reports "paused", and
+            goes on that much later from the first missing byte.
    slow:<KiB per second>     ps5, read at that rate.
+   mute     ps5, but the installer never says a word about it. Not measured:
+            a firmware whose answers blep cannot read.
+   silent   ps5, but once it is installed it does not say "playable", it does
+            not know it any more. Not measured: what blep sees when it asks
+            too late.
    seek     ps5, but the first requests of the grid are asked for out of
             order on one lane (forward, back, forward, ...), then the rest
             on two lanes. Not measured; a client that does not read in
@@ -745,6 +755,7 @@ typedef struct pattern {
   uint64_t read_bytes;        /* body bytes read, of the grid */
   int64_t started_at, pause_until;
   int paused;
+  atomic_int hold;            /* counts the user's pauses: 0 or 1 */
   atomic_int cancel, failed;  /* read by the lanes without the lock */
   char err[128];
 } pattern_t;
@@ -814,6 +825,16 @@ pattern_pace(pattern_t *p, size_t n) {
     p->pause_until = now + p->arg * 1000;
     platform_log("sim: the installer stops reading for %ld s", p->arg);
   }
+  if(!strcmp(p->kind, "hold") && !p->hold &&
+     p->read_bytes >= (uint64_t)(p->arg2 ? p->arg2 : 8) << 20) {
+    p->pause_until = now + p->arg * 1000;
+    p->hold = 1;
+    pthread_mutex_lock(&g_sim_lock);
+    p->s->held = 1;
+    pthread_mutex_unlock(&g_sim_lock);
+    platform_log("sim: paused for %ld s; the installer closes its "
+                 "connections", p->arg);
+  }
   if(!strcmp(p->kind, "cancel") && !p->cancel &&
      p->read_bytes >= (uint64_t)p->arg << 20) {
     p->cancel = 1;
@@ -823,7 +844,7 @@ pattern_pace(pattern_t *p, size_t n) {
     wait_until = p->started_at +
       (int64_t)(p->read_bytes * 1000 / ((uint64_t)p->arg * 1024));
   }
-  if(p->pause_until > wait_until) {
+  if(p->pause_until > wait_until && !p->hold) {
     wait_until = p->pause_until;
   }
   pthread_mutex_unlock(&p->lock);
@@ -832,6 +853,38 @@ pattern_pace(pattern_t *p, size_t n) {
            1000);
     now = now_ms();
   }
+}
+
+/* While the user holds the download: no connection, then on. */
+static void
+pattern_hold(lane_t *l) {
+  pattern_t *p = l->p;
+  int64_t until;
+
+  if(!p->hold) {
+    return;
+  }
+  pthread_mutex_lock(&p->lock);
+  until = p->pause_until;
+  pthread_mutex_unlock(&p->lock);
+  if(now_ms() >= until) {
+    return;
+  }
+  if(l->h) {
+    http_close(l->h);
+    l->h = NULL;
+  }
+  while(now_ms() < until && !p->failed && !p->cancel) {
+    pthread_mutex_lock(&g_sim_lock);
+    if(p->s->cancelled) {
+      p->cancel = 1;
+    }
+    pthread_mutex_unlock(&g_sim_lock);
+    usleep(50000);
+  }
+  pthread_mutex_lock(&g_sim_lock);
+  p->s->held = 0;
+  pthread_mutex_unlock(&g_sim_lock);
 }
 
 /* Reads [first, last] on a lane, as the installer does. 0, or -1 when the
@@ -853,6 +906,7 @@ lane_get(lane_t *l, uint64_t first, uint64_t last, int grid) {
     long n = 0;
     int rc;
 
+    pattern_hold(l);
     if(!l->h && !(l->h=lane_client())) {
       pattern_fail(p, "out of memory");
       break;
@@ -900,6 +954,9 @@ lane_get(lane_t *l, uint64_t first, uint64_t last, int grid) {
       pos += (uint64_t)n;
       if(grid) {
         pattern_pace(p, (size_t)n);
+        if(p->hold && now_ms() < p->pause_until) {
+          break;
+        }
       }
     }
     if(p->failed || p->cancel || pos > last) {
@@ -1087,7 +1144,7 @@ pattern_main(void *arg) {
     platform_log("sim: the install is complete, %llu bytes in %.1f s",
                  (unsigned long long)p->total,
                  (double)(now_ms() - p->started_at) / 1000.0);
-    sim_end(p->s, 0, "", 0);
+    sim_end(p->s, 0, "", !strcmp(p->kind, "silent"));
   }
   free(p->order);
   pthread_mutex_destroy(&p->lock);
@@ -1115,6 +1172,7 @@ pattern_for(sim_t *s, const char *name) {
     }
   }
   p->s = s;
+  s->mute = !strcmp(p->kind, "mute");
   p->verify = getenv("BLEP_SIM_VERIFY") != NULL;
   pthread_mutex_init(&p->lock, NULL);
   return p;
@@ -1203,7 +1261,8 @@ platform_install_cancel(const char *content_id) {
 }
 
 /* A finished package stays visible for five seconds, then disappears, as
-   it does on the console once the install is done. */
+   it does on the console once the install is done: "none", as for a package
+   that it never had. */
 int
 platform_install_status(const char *content_id, install_status_t *st) {
   int i, rc = -1;
@@ -1220,11 +1279,20 @@ platform_install_status(const char *content_id, install_status_t *st) {
       s->used = 0;
       break;
     }
-    /* The console's words, as its own ShellUI reads them (etaHEN's
-       pkg-writeup): "playable" when done, "error" on failure. */
+    if(s->mute) {
+      break;
+    }
+    /* The console's words: "playable" when done, "error" on failure (its
+       own ShellUI reads them, etaHEN's pkg-writeup), "paused", and "none"
+       with nothing else once the user has cancelled it (measured on
+       2026-12-24, firmware 4.03). */
     snprintf(st->system, sizeof(st->system), "%s",
-             s->error ? "error" : s->cancelled ? "canceled" :
-             s->finished ? "playable" : "transferring");
+             s->error ? "error" : s->cancelled ? "none" :
+             s->finished ? "playable" : s->held ? "paused" : "transferring");
+    if(s->cancelled && !s->error) {
+      rc = 0;                /* and no numbers */
+      break;
+    }
     st->done = s->done;
     st->total = s->total;
     st->error = s->error;
@@ -1233,7 +1301,10 @@ platform_install_status(const char *content_id, install_status_t *st) {
     break;
   }
   pthread_mutex_unlock(&g_sim_lock);
-  return rc;
+  if(rc) {
+    snprintf(st->system, sizeof(st->system), "none");
+  }
+  return 0;
 }
 
 

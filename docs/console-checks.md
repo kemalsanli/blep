@@ -379,8 +379,9 @@ After each install `GET /api/fast` showed `mapped` 0, `reserved` 0 and
 direct: the slowest window run is 4.8 times faster than the direct run of
 the same evening) passes.
 
-Still open on the console: pause and cancel from the console's Downloads
-screen, two packages at once, the fallback rungs with test-switch builds,
+Pause and cancel from the console's Downloads screen were looked at later
+(blep 0.12.0, 2026-12-24, [below](#results)). Still open on the console: two
+packages at once, the fallback rungs with test-switch builds,
 links that were relayed before (F). The ELF of 0.7.1 is 689,600 bytes. The
 desktop tests cover these against a simulated installer that follows the
 measured patterns (`tests/test_fast.py`, `tests/unit/`).
@@ -703,6 +704,50 @@ Measured for 0.6.0's TLS client with test payloads on firmware 4.03
   `http.c` reads of a `206` exactly the range named in `Content-Range` and
   does not use such a connection again, and nothing in blep's own client
   should probe with `bytes=0-0`.
+
+blep 0.12.0, 2026-12-24, with the ELF of the release:
+
+- It replaced a running build of another version, and `GET /api` answered with
+  the new one.
+- `POST /api/library` with the folder of a home file server on the LAN: the
+  packages and folders were listed, with the names from inside the packages and
+  their pictures (`GET /cover/…`). A path with `..` was refused. The address was
+  taken out again afterwards.
+- `check_standard.py installer http://<console>:2537 --install <link>`: 23 rules
+  fine, none broken, none skipped, once direct and once relayed. The package
+  (18 MB at 1 MB/s) went `starting`, `downloading`, `installing`, `done` in 19
+  seconds, and `installed` was true.
+- The order in which the console read it: some 64 KiB blocks, the last 14 KiB,
+  everything from byte 786432 on, and at the very end bytes 65536 to 720895.
+- Relayed, the job had `done` equal to `total` for a second, until the
+  installer gave its first answer: blep took the furthest byte for the progress.
+  Now it counts the bytes. Cancelled with `POST /api/cancel` after 2 MB, the job
+  was `failed` with `cancelled` one second later.
+- Not looked at: the shelf on the TV with the controller (section 16).
+
+What the console's Downloads list tells blep, 2026-12-24, with a build that
+logs every answer of the installer, once direct and once through the relay:
+
+- Pause: the installer's word for the package becomes `paused`, the sizes stay,
+  and it closes its connection to the server at once.
+- Continue: `transferring` again, and a new request from the first byte that is
+  missing.
+- Cancel, also while paused: the call still succeeds, but the word is `none`
+  and every number is 0. An install that has ended gives the same answer some
+  time later. So blep says *cancelled on the console* only after three such
+  answers in a row, and only when what was missing cannot have come meanwhile
+  over a gigabit line, or when the title is not on the console half a minute
+  later.
+- When it goes on, the console asks the server for `<content id>.crc` next to the
+  package (4 bytes for each 64 KiB). A server that answers such a request with
+  something else than 404 makes the install fail: `0x80B211CD` in the kernel
+  log, five tries, then the word `error` without a code. blep says *the install
+  failed*. blep's relay answers 404.
+- With 0.12.0 itself, an 18 MB package over a slow line: *Paused* within a
+  second, on again with the percentage where it was, and 30 seconds after the
+  cancel (the title was not on the console) *cancelled on the console*.
+- Before this, blep showed a paused download as running, and a cancelled one as
+  *handed* after a minute, in which the same link was not taken again.
 
 Not yet run on a console: the `sceNetResolverStartNtoa` fallback of
 `platform_resolve`, which only runs on a firmware where `getaddrinfo`

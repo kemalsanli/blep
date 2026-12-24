@@ -4,7 +4,7 @@
     "title": "blep",
     "version": "1",
     "summary": "Install a PKG on a jailbroken PS5 from a link.",
-    "description": "blep runs on the console and listens on TCP port 2537. Give it a link to a .pkg file; it checks the link and hands it to the console's own installer, which downloads and installs the package. The same port also accepts plain link lines (echo URL | nc <console> 2537). Every response allows any origin (CORS), except those about the owner's file server (/api/library). There is no authentication: anyone on the local network can send links. Human documentation: docs/API.md, docs/INTEGRATION.md, docs/LIBRARY.md and docs/STANDARD.md in the blep repository.",
+    "description": "blep runs on the console and listens on TCP port 2537. Give it a link to a .pkg file; it checks the link and hands it to the console's own installer, which downloads and installs the package. The same port also accepts plain link lines (echo URL | nc <console> 2537). Any page can install, follow and cancel (CORS); the settings, the log and the owner's file server (/api/debrid, /api/browser, /api/tile, /api/log, /api/library) are only for blep's own page and for programs. There is no authentication: anyone on the local network can send links. Human documentation: docs/API.md, docs/INTEGRATION.md, docs/LIBRARY.md and docs/STANDARD.md in the blep repository.",
     "license": {
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
@@ -508,7 +508,7 @@
             }
           },
           "403": {
-            "description": "Asked by another site's page (code library).",
+            "description": "Asked by another site's page (code own_page).",
             "content": {
               "application/json": {
                 "schema": {
@@ -537,7 +537,7 @@
     "/install": {
       "get": {
         "operationId": "installPage",
-        "summary": "A page that installs the given links after one tap.",
+        "summary": "A page that installs the given links at once.",
         "description": "Link to this page from anywhere (a chat, a shortcut, a page on https): it works in every browser because it is a plain navigation. It installs the given links at once, with no confirmation, and follows their jobs; a reload shows the jobs and never installs again. Its script starts the install, so link previewers that do not run scripts never install anything.",
         "parameters": [
           {
@@ -736,6 +736,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Asked by another site's page (code own_page). Only blep's own pages, and programs, get an answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
           }
         }
       },
@@ -784,6 +794,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Asked by another site's page (code own_page). Only blep's own pages, and programs, get an answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
           }
         }
       }
@@ -799,6 +819,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Tile"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another site's page (code own_page). Only blep's own pages, and programs, get an answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
                 }
               }
             }
@@ -829,6 +859,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Asked by another site's page (code own_page). Only blep's own pages, and programs, get an answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
           }
         }
       }
@@ -849,7 +889,7 @@
             }
           },
           "403": {
-            "description": "Asked by another site's page (code library). Only blep's own pages, and programs, get an answer.",
+            "description": "Asked by another site's page (code own_page). Only blep's own pages, and programs, get an answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -915,7 +955,7 @@
             }
           },
           "403": {
-            "description": "Asked by another site's page (code library). Only blep's own pages, and programs, get an answer.",
+            "description": "Asked by another site's page (code own_page). Only blep's own pages, and programs, get an answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -994,7 +1034,7 @@
             }
           },
           "403": {
-            "description": "Asked by another site's page (code library). Only blep's own pages, and programs, get an answer.",
+            "description": "Asked by another site's page (code own_page). Only blep's own pages, and programs, get an answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1094,7 +1134,7 @@
             }
           },
           "403": {
-            "description": "Asked by another site's page (code library). Only blep's own pages, and programs, get an answer.",
+            "description": "Asked by another site's page (code own_page). Only blep's own pages, and programs, get an answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1159,7 +1199,7 @@
             }
           },
           "403": {
-            "description": "Asked by another site's page (code library). Only blep's own pages, and programs, get an answer.",
+            "description": "Asked by another site's page (code own_page). Only blep's own pages, and programs, get an answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1208,7 +1248,7 @@
             }
           },
           "403": {
-            "description": "Asked by another site's page (code library). Only blep's own pages, and programs, get an answer.",
+            "description": "Asked by another site's page (code own_page). Only blep's own pages, and programs, get an answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1268,6 +1308,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Asked by another site's page (code own_page). Only blep's own pages, and programs, get an answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
           }
         }
       },
@@ -1316,6 +1366,16 @@
           },
           "409": {
             "description": "This firmware's browser does not need it, or the setting could not be saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another site's page (code own_page). Only blep's own pages, and programs, get an answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1419,7 +1479,7 @@
           },
           "name": {
             "type": "string",
-            "description": "Shown on the console and in the job list; applies to url only. Default: the file name."
+            "description": "Shown on the console and in the job list; applies to url only. Default: the package's own name, else the file's."
           },
           "icon": {
             "type": "string",
@@ -1581,7 +1641,7 @@
       },
       "Code": {
         "type": "string",
-        "description": "Why a request was refused, for programs: bad_url (not an http/https link, too long, or blep itself), bad_request (no link, bad route or icon), unreachable (connection failed), http_status (the server answered an error; see status), not_package (not a PS4/PS5 package), no_space (see needed and free), too_many (16 links per request, or 32 jobs in progress), not_found (no such job), debrid (the link could not be resolved through Real-Debrid, or the token was not kept; error says why), installer (the console's installer did not let go of a package that is to be cancelled), tile (the tile could not be added to the Media tab; error says why), library (the file server gave no list, or another site's page asked; error says why), library_unset (no file server is set), browser (the switch for the console's browser could not be set; error says why).",
+        "description": "Why a request was refused, for programs: bad_url (not an http/https link, too long, or blep itself), bad_request (no link, bad route or icon), unreachable (connection failed), http_status (the server answered an error; see status), not_package (not a PS4/PS5 package), no_space (see needed and free), too_many (16 links per request, or 32 jobs in progress), not_found (no such job), debrid (the link could not be resolved through Real-Debrid, or the token was not kept; error says why), installer (the console's installer did not let go of a package that is to be cancelled), tile (the tile could not be added to the Media tab; error says why), library (the file server gave no list; error says why), library_unset (no file server is set), browser (the switch for the console's browser could not be set; error says why), own_page (a page of another site asked for something that is only for blep's own page).",
         "enum": [
           "bad_url",
           "bad_request",
@@ -1596,7 +1656,8 @@
           "tile",
           "library",
           "library_unset",
-          "browser"
+          "browser",
+          "own_page"
         ]
       },
       "Job": {
@@ -1652,7 +1713,7 @@
           },
           "system": {
             "type": "string",
-            "description": "The installer's own status word: transferring, promoting, playable, error, none."
+            "description": "The installer's own status word: transferring, paused, promoting, playable, error, none."
           },
           "done": {
             "type": "integer",
@@ -1682,7 +1743,11 @@
           },
           "cancelled": {
             "const": true,
-            "description": "Only on a failed job that was ended with /api/cancel."
+            "description": "Only on a failed job that the user cancelled: with /api/cancel, or under Downloads on the console (message: cancelled on the console)."
+          },
+          "paused": {
+            "const": true,
+            "description": "Only while the user has paused the download under Downloads on the console; the state stays downloading."
           },
           "message": {
             "type": "string",

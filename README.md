@@ -1,14 +1,43 @@
 # <img src="web/blep.svg" alt="" width="40" height="40"> blep
 
-Install PKG files on a jailbroken PS5 from a link: no USB drive, no FTP.
+[![ci](https://github.com/kemalsanli/blep/actions/workflows/ci.yml/badge.svg)](https://github.com/kemalsanli/blep/actions/workflows/ci.yml)
+
+**An open standard for installing packages on a jailbroken PS5 from a link,
+and the payload that does it.**
 
 <img src="docs/images/tv.png" alt="blep's page on the TV" width="560">
 
-blep is a payload you start on the console when you want it, like an ELF
-loader. Give it a link to a `.pkg` file and the console downloads and
-installs it on its own: the package shows up under Downloads, just like a
-download from the store. blep comes without any package and without the
-address of any. One tap, wherever the link is:
+A link to a `.pkg` file is all it takes to install a package. Getting that
+link to the console is the part that everybody has built again: each installer
+has a port and a request of its own, and each file manager, download tool and
+host page has one piece of code per installer, or none. blep is a proposal to
+agree on it once:
+
+- **The standard** is one short page: one address on the console, one request
+  that installs, one set of answers, one mark for packages on a page, one list
+  for folders. Pages, apps, file servers and installers that follow it work
+  together without knowing about each other. It is for everybody, in any
+  program under any license. **[Read it](docs/STANDARD.md)**, or
+  [see it as a website](https://kemalsanli.github.io/blep/).
+- **blep** is the first program that follows it: a payload that you start on
+  the console like an ELF loader. Give it a link, and the console downloads
+  and installs the package on its own; it shows up under Downloads, just like
+  a download from the store. No USB drive, no FTP. blep comes without any
+  package and without the address of any.
+
+| You make | What it takes |
+|---|---|
+| A web page with packages on it | Nothing, if the links end in `.pkg`. [One line](docs/INTEGRATION.md#a-file-server-or-nas-page) adds the buttons |
+| An app, a bot, a download tool, a host page | [One request](docs/STANDARD.md#2-sending-a-link) |
+| A file server, a file manager, a NAS | [The folder list](docs/LIBRARY.md) that it has already |
+| A program that installs | [Four requests](docs/STANDARD.md#4-installers); [a complete example](examples/installer.py) |
+
+[`tools/check_standard.py`](tools/check_standard.py) tells you which rule
+yours does not follow yet.
+
+## What you can do with blep
+
+One tap, wherever the link is:
 
 - **On your file server or NAS:** add one line to its page and every `.pkg`
   gets an *Install on PS5* button that shows the progress in place.
@@ -67,7 +96,9 @@ own browser: it gives the JavaScript engine of 2020 the error traces that
 WebKit has written since 2021, which some sites look at. It is off until
 you switch it on, and changes two bytes in the browser's memory and
 nothing on the disk; see
-[`/api/browser`](docs/API.md#the-consoles-browser-apibrowser).
+[`/api/browser`](docs/API.md#the-consoles-browser-apibrowser). How that was
+found, and why a site's check failed on the console before:
+[ps5-captcha-research](https://github.com/kemalsanli/ps5-captcha-research).
 
 ## Install
 
@@ -89,7 +120,8 @@ repository is a source for it, so it also shows updates:
 loader:
 
 ```sh
-nc -q0 <console> 9021 < blep_v0.12.0.elf     # or: socat -t 99999999 - TCP:<console>:9021 < blep_v0.12.0.elf
+nc -q0 <console> 9021 < blep_v0.12.0.elf          # Linux
+/usr/bin/nc <console> 9021 < blep_v0.12.0.elf     # macOS; Ctrl+C once the TV says that blep is ready
 ```
 
 The console shows *blep 0.12.0 ready: http://&lt;console&gt;:2537*. Open that
@@ -100,17 +132,21 @@ To update, start the new version: it replaces the running one.
 
 **Keep it in your network.** blep has no password. Whoever is on your network,
 and every web page that you open there, can ask it to install a package; the
-console shows each one under Downloads. Do not forward port 2537 to the
-internet.
+console shows each one under Downloads. The settings, the log and your file
+server are closed to other pages. Do not forward port 2537 to the internet.
 
 ## Use and integrate
 
+All of this is also a [website](https://kemalsanli.github.io/blep/), with an
+[`llms.txt`](https://kemalsanli.github.io/blep/llms.txt) for programs that read.
+
+- [docs/STANDARD.md](docs/STANDARD.md): what pages, apps, file servers and
+  installers agree on, so that they work together. Rules with numbers, and how
+  to check yours.
 - [docs/INTEGRATION.md](docs/INTEGRATION.md): recipes for file servers (http
   and https), your own pages, phones, apps and scripts, the bookmarklet.
 - [docs/LIBRARY.md](docs/LIBRARY.md): your file server as a shelf: how to make
   a folder readable, pictures, and the list as JSON.
-- [docs/STANDARD.md](docs/STANDARD.md): what pages, apps, file servers and
-  other installers agree on, so that they work together.
 - [docs/API.md](docs/API.md): every endpoint, field and error code;
   [docs/openapi.json](docs/openapi.json) for programs (the console also
   serves it at `/api/openapi.json`). blep also accepts the request shape of
@@ -151,7 +187,7 @@ without blep. [docs/API.md](docs/API.md#the-fast-relay) has the details.
 ## Status
 
 blep is new, and tested on one console so far: a PS5 with firmware 4.03 and
-kstuff-lite (2026-12-20 to 2026-12-23).
+kstuff-lite (2026-12-20 to 2026-12-24).
 
 Works there:
 
@@ -162,10 +198,12 @@ Works there:
   manager, also in the console's own browser;
 - Real-Debrid through the fast relay: 45 MB/s, against 9 MB/s without it;
 - links behind a check, cancelling at every stage, and 30 jobs in a row;
-- the clock, the browser switch, and a package's own name and picture.
+- pausing, continuing and cancelling under Downloads, as blep shows it;
+- the clock, the browser switch, and a package's own name and picture;
+- the list of a home file server, with the packages' names and pictures.
 
 Not tried yet: other firmwares, rest mode during an install, a game running
-beside one, and most of the shelf of your file server on the TV.
+beside one, and the shelf on the TV with the controller.
 [docs/console-checks.md](docs/console-checks.md) lists every check with its
 result, and what is still open. On a computer, `make test` runs the whole
 protocol against a simulated console.
@@ -188,7 +226,15 @@ make release                  # release/blep_v<version>.elf, payloads.json, icon
 ```
 
 The file of a release can be built again byte for byte with the same SDK and
-LLVM: `make release RELEASE_DATE=<last_update in payloads.json>`.
+LLVM. With another build of the same LLVM version only the build ID differs:
+`python3 tools/release.py --compare <elf> <elf>` leaves it out.
+
+A release goes like this: raise `VERSION` in the Makefile, write its part of
+`CHANGELOG.md`, push, then push the tag `v<version>`. GitHub builds the ELF
+into a draft release. Once it is published, GitHub builds the tag again,
+compares, and writes `payloads.json`; only then does Payload Manager offer it
+([.github/workflows/release.yml](.github/workflows/release.yml)). Do not commit
+the `payloads.json` that `make release` writes for a version that is not out.
 
 mbedTLS 3.6, Mozilla's root certificates and stackfix (the change to the
 console's browser) are in `third_party/`, each pinned by a manifest with its
@@ -203,6 +249,7 @@ make test     # protocol tests against it
 make sanitize # the same tests under ASan+UBSan and TSan
 make fuzz     # fuzz the string helpers, the HTTP parsers and client (needs LLVM's clang)
 make check-vendored   # third_party/ still matches its manifests
+python3 tools/check_standard.py installer http://127.0.0.1:<port>   # does it follow the standard?
 python3 tools/testserver.py --dir <folder> --port 8000   # serve packages, log requests
 ```
 
@@ -251,6 +298,15 @@ blep stands on the work of others:
 Copyright (C) 2026 Kemal Sanlı. blep is free software under the GNU General
 Public License, version 3 or later; see [LICENSE](LICENSE). It comes with no
 warranty.
+
+What other projects are meant to copy may go into any of them, under any
+license:
+
+| File | License |
+|---|---|
+| [web/blep.js](web/blep.js), the script that makes the buttons | [MIT](LICENSES/MIT.txt) |
+| [docs/list.schema.json](docs/list.schema.json), the form of a list | [MIT](LICENSES/MIT.txt) |
+| [examples/installer.py](examples/installer.py), the smallest installer | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 Parts by others keep their own licenses, which are in their folders:
 

@@ -423,6 +423,7 @@
       case "queued": return { text: "Queued", cls: "", bar: "busy" };
       case "starting": return { text: "Starting", cls: "", bar: "busy" };
       case "downloading":
+        if (job.paused) { return { text: "Paused" + (pct >= 0 ? " at " + pct + "%" : ""), cls: "", bar: pct >= 0 ? pct : "idle" }; }
         return pct >= 0 ? { text: "Downloading " + pct + "%", cls: "", bar: pct }
                         : { text: "Downloading", cls: "", bar: "busy" };
       case "installing": return { text: "Installing", cls: "", bar: "busy" };
@@ -501,7 +502,10 @@
     if (job.route === "relay") { details.push("via blep"); }
     if (job.total) { details.push(size(Math.min(job.done, job.total)) + " of " + size(job.total)); }
     sp = speeds[job.id];
-    if (job.state === "downloading" && sp && sp.rate > 0) {
+    if (job.paused) {
+      delete speeds[job.id];
+      details.push("continue it under Downloads on the console");
+    } else if (job.state === "downloading" && sp && sp.rate > 0) {
       details.push(size(sp.rate) + "/s");
       if (job.total > job.done) { details.push(duration((job.total - job.done) / sp.rate) + " left"); }
     }
@@ -877,7 +881,7 @@
         });
     }
 
-    fetch("/api/debrid").then(function (r) { return r.json(); }).then(function (d) { shown(d); }, function () {});
+    fetch("/api/debrid").then(function (r) { return r.json(); }).then(function (d) { shown(d, d.ok ? "" : d.error); }, function () {});
     $("debridsave").addEventListener("click", function () {
       var token = $("debridtoken").value.replace(/^\s+|\s+$/g, "");
       if (token) {

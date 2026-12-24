@@ -45,6 +45,14 @@
 #define FINISH_AFTER_MS   3000   /* silent after reporting the whole file */
 #define HANDED_SEEN_MS   60000   /* silent after earlier reports */
 #define HANDED_UNSEEN_MS 120000  /* never reported */
+#define GONE_REPORTS     3       /* so often "none" in a row, and the user has
+                                    cancelled it on the console, when the
+                                    rest cannot have come: see unfinished() */
+#define GONE_SPEED       150000  /* bytes a ms: no download is faster */
+#define GONE_PAUSED_MS   2000    /* a paused one does not go on and end within
+                                    so short a time */
+#define SLEPT_MS         5000    /* the clock on the wall went on by so much
+                                    more: blep stood still, in rest mode */
 #define RELAY_ACTIVE_MS  30000
 #define RELAY_DONE_MS    10000   /* relay finished, installer never seen */
 #define CALL_SLOW_MS     10000
@@ -93,6 +101,15 @@ typedef struct job {
   char system[32];
   int error;
   int error_pending;            /* seen once, not yet confirmed */
+  int paused;                   /* the user paused it on the console */
+  int gone;                     /* reports in a row that the installer does
+                                   not have it any more */
+  int64_t gone_ms;              /* when the last of them came */
+  int vague;                    /* the last one said so too, but it may have
+                                   been installed meanwhile */
+  int64_t asked_ms;             /* when the installer was asked for the last
+                                   report that it had it */
+  time_t asked_at;              /* the same on the clock on the wall */
   int cancel;                   /* the user cancelled it: asked for while the
                                    installer looks at the link, and then
                                    done when the state is JOB_FAILED */
@@ -107,7 +124,7 @@ typedef struct job {
   int hand_back;                /* the fast relay may give it back to the
                                    installer: it would have gone direct,
                                    and nobody asked for the relay */
-  uint64_t relay_high;          /* furthest byte the relay has served */
+  uint64_t relay_done;          /* bytes the relay has served */
   uint64_t relay_total;
   int64_t relay_at;             /* last relay activity, 0 = none */
   int seen;
@@ -1034,10 +1051,8 @@ jobs_add(const char *link, const add_options_t *opt, add_result_t *res,
 }
 
 void
-jobs_relay_progress(const char *url, uint64_t start, uint64_t bytes,
-                    uint64_t total) {
+jobs_relay_progress(const char *url, uint64_t bytes, uint64_t total) {
   job_t *j = NULL;
-  uint64_t end = start + bytes;
   int i;
 
   pthread_mutex_lock(&g_lock);
@@ -1051,12 +1066,9 @@ jobs_relay_progress(const char *url, uint64_t start, uint64_t bytes,
     if(total) {
       j->relay_total = total;
     }
-    if(j->relay_total && end > j->relay_total) {
-      end = j->relay_total;
-    }
-    if(end > j->relay_high) {
-      j->relay_high = end;
-    }
+    /* Counted, whatever part it was: the installer reads the last one early
+       and one from the beginning at the very end. A few it reads twice. */
+    j->relay_done += bytes;
     j->relay_at = now_ms();
     if(j->state == JOB_HANDED && j->content_id[0]) {
       j->state = j->seen ? JOB_DOWNLOADING : JOB_STARTING;
@@ -1099,11 +1111,11 @@ jobs_relay_fast(const char *url, int mode) {
 
 /* Call with g_lock held. */
 static void
-set_cancelled(job_t *j) {
+set_cancelled(job_t *j, const char *message) {
   j->cancel = 1;
   j->state = JOB_FAILED;
   j->error = 0;
-  snprintf(j->message, sizeof(j->message), "cancelled");
+  snprintf(j->message, sizeof(j->message), "%s", message);
 }
 
 /* The console dropped the install that job id has. It keeps one install per
@@ -1128,7 +1140,7 @@ install_cancelled(int id, const char *content_id) {
       if(j->route == ROUTE_RELAY) {
         snprintf(url, sizeof(url), "%s", j->url);
       }
-      set_cancelled(j);
+      set_cancelled(j, "cancelled");
       more = 1;
     }
     pthread_mutex_unlock(&g_lock);
@@ -1167,7 +1179,7 @@ jobs_cancel(int id, int *gone, char *err, size_t errsz) {
     if(j->state == JOB_QUEUED && j->route == ROUTE_RELAY) {
       snprintf(url, sizeof(url), "%s", j->url);
     }
-    set_cancelled(j);
+    set_cancelled(j, "cancelled");
   }
   pthread_mutex_unlock(&g_lock);
 
@@ -1217,7 +1229,7 @@ jobs_clear_finished(void) {
 /* Appends one job as a JSON object. Call with g_lock held. */
 static void
 job_json(const job_t *j, int64_t now, sbuf_t *sb) {
-  uint64_t done = j->seen ? j->done : j->relay_high;
+  uint64_t done = j->seen ? j->done : j->relay_done;
   uint64_t total = j->seen && j->total ? j->total :
     j->relay_total ? j->relay_total : j->size;
   char message[192];
@@ -1261,6 +1273,9 @@ job_json(const job_t *j, int64_t now, sbuf_t *sb) {
   }
   if(j->cancel && j->state == JOB_FAILED) {
     sb_printf(sb, "\"cancelled\":true,");
+  }
+  if(j->paused && is_loading(j->state)) {
+    sb_printf(sb, "\"paused\":true,");
   }
   if(j->state == JOB_DONE && j->there) {
     sb_printf(sb, "\"installed\":%s,", j->there > 0 ? "true" : "false");
@@ -1495,8 +1510,12 @@ note_ends(void) {
   }
 }
 
+static void poll_due(void);
+
 /* Hands the oldest queued job to the installer. Returns 0 when there was
-   none. */
+   none. Each step can take seconds, so the installer is asked about the
+   others in between: what it says of a package that is ready does not stay
+   for long. */
 static int
 submit_next(void) {
   char url[URL_MAX], name[NAME_MAX_LEN], icon[URL_MAX], uri[RELAY_URI_MAX];
@@ -1526,12 +1545,13 @@ submit_next(void) {
   want_icon = !j->icon[0];
   pthread_mutex_unlock(&g_lock);
 
+  poll_due();
   read_title(id, url, want_name, want_icon);
 
   pthread_mutex_lock(&g_lock);
   if(!(j=find_job(id)) || j->cancel) {   /* cancelled in the meantime */
     if(j) {
-      set_cancelled(j);
+      set_cancelled(j, "cancelled");
     }
     pthread_mutex_unlock(&g_lock);
     if(route == ROUTE_RELAY) {
@@ -1584,7 +1604,7 @@ submit_next(void) {
     }
     cancel = j->cancel;
     if(cancel && err) {
-      set_cancelled(j);
+      set_cancelled(j, "cancelled");
     } else if(cancel && !content_id[0]) {
       cancel = j->cancel = 0;        /* nothing to name it by: it goes on */
     }
@@ -1626,23 +1646,68 @@ submit_next(void) {
   return 1;
 }
 
-/* Applies one status report, or its absence, to a job. Returns the error
-   code when the job has just failed. Call with g_lock held. */
+/* Whether what was missing at the last report cannot have come until now.
+   The installer says "none" after a cancel, but also some time after an
+   install, and "playable" in between is only seen by who asks in time. So
+   the clock decides, with what a gigabit line can carry: how fast it was so
+   far says nothing about its last second. Call with g_lock held. */
 static int
-apply_status(job_t *j, int found, const install_status_t *st, int64_t now) {
+unfinished(const job_t *j, int64_t now) {
+  int64_t took = now - j->asked_ms;
+  uint64_t left = j->total - j->done;
+
+  if(!j->seen || !j->total || j->done >= j->total ||
+     (time(NULL) - j->asked_at) * 1000 > took + SLEPT_MS) {
+    return 0;
+  }
+  if(j->paused && took <= GONE_PAUSED_MS) {
+    return 1;
+  }
+  if(j->route == ROUTE_RELAY && left <= FAST_MEM_MAX) {
+    return 0;                /* blep can have had it in its memory */
+  }
+  return left / GONE_SPEED > (uint64_t)took;
+}
+
+/* The console keeps one install per package: whether it is a newer job's.
+   Call with g_lock held. */
+static int
+has_newer(const job_t *j) {
+  int i;
+
+  for(i = 0; i < JOBS_MAX; i++) {
+    if(g_jobs[i].id > j->id && !strcmp(g_jobs[i].content_id, j->content_id)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* Applies one status report, or its absence, to a job: asked for at the time
+   asked, answered at the time now. Returns the error code when the job has
+   just failed. Call with g_lock held. */
+static int
+apply_status(job_t *j, int found, const install_status_t *st, int64_t asked,
+             int64_t now) {
   const char *word = found ? st->system : "";
+  int none = 0;
 
   /* "none": nothing is being installed for this content id. */
   if(found && !strcmp(word, "none") && !st->error) {
     found = 0;
+    none = 1;
   }
   if(found) {
     int failing = st->error || !strcmp(word, "error") ||
       !strcmp(word, "canceled") || !strcmp(word, "cancelled") ||
       !strcmp(word, "none");
 
+    j->gone = j->vague = 0;
+    j->paused = !strcmp(word, "paused");
     j->seen = 1;
     j->seen_ms = now;
+    j->asked_ms = asked;
+    j->asked_at = time(NULL);
     j->next_poll_ms = now + POLL_ACTIVE_MS;
     snprintf(j->system, sizeof(j->system), "%s", word);
     j->done = st->done;
@@ -1656,14 +1721,17 @@ apply_status(job_t *j, int found, const install_status_t *st, int64_t now) {
         j->error_pending = code;   /* wait for a second report */
         return 0;
       }
+      if(!st->error && !strncmp(word, "cancel", 6)) {
+        set_cancelled(j, "cancelled on the console");
+        return 0;
+      }
       j->state = JOB_FAILED;
       j->error = st->error;
       if(st->error_text[0]) {
         snprintf(j->message, sizeof(j->message), "%s", st->error_text);
       } else {
         describe_error((unsigned)st->error, j->message, sizeof(j->message),
-                       !strncmp(word, "cancel", 6) ?
-                       "cancelled on the console" : "the install failed");
+                       "the install failed");
       }
       return code;
     }
@@ -1676,7 +1744,8 @@ apply_status(job_t *j, int found, const install_status_t *st, int64_t now) {
     } else if(!strcmp(word, "promoting") ||
               (j->total && j->done >= j->total)) {
       j->state = JOB_INSTALLING;
-    } else if(!strcmp(word, "transferring") || j->total || j->done) {
+    } else if(!strcmp(word, "transferring") || j->paused || j->total ||
+              j->done) {
       j->state = JOB_DOWNLOADING;
     } else if(j->state == JOB_HANDED) {
       j->state = JOB_STARTING;
@@ -1684,8 +1753,15 @@ apply_status(job_t *j, int found, const install_status_t *st, int64_t now) {
     return 0;
   }
 
+  if(!none) {
+    j->gone = 0;             /* no answer at all */
+  }
   if(j->state == JOB_HANDED) {
     j->next_poll_ms = now + POLL_HANDED_MS;
+    return 0;
+  }
+  if(j->error_pending == -1 && !strncmp(j->system, "cancel", 6)) {
+    set_cancelled(j, "cancelled on the console");
     return 0;
   }
   if(j->error_pending) {
@@ -1697,13 +1773,27 @@ apply_status(job_t *j, int found, const install_status_t *st, int64_t now) {
     return j->error_pending;
   }
   j->next_poll_ms = now + POLL_ACTIVE_MS;
+  /* The installer had a part of it, and from one moment to the next has
+     nothing: the user cancelled it under Downloads. Not while it still
+     reads from the relay. */
+  if(j->gone && j->relay_at > j->gone_ms) {
+    j->gone = 0;
+  }
+  if(none && (j->gone || unfinished(j, now))) {
+    j->gone_ms = now;
+    if(++j->gone >= GONE_REPORTS) {
+      set_cancelled(j, "cancelled on the console");
+    }
+    return 0;
+  }
+  j->vague = none && j->seen && !(j->total && j->done >= j->total);
   {
     int64_t quiet = now - (j->seen ? j->seen_ms : j->started_ms);
 
     if(j->seen && j->total && j->done >= j->total &&
        quiet >= FINISH_AFTER_MS) {
       j->state = JOB_DONE;
-    } else if(!j->seen && j->relay_total && j->relay_high >= j->relay_total &&
+    } else if(!j->seen && j->relay_total && j->relay_done >= j->relay_total &&
               now - j->relay_at >= RELAY_DONE_MS) {
       /* The relay delivered the whole file and the installer never said a
          word: the console has it, but blep cannot follow it. */
@@ -1718,11 +1808,41 @@ apply_status(job_t *j, int found, const install_status_t *st, int64_t now) {
     } else if(quiet >= (j->seen ? HANDED_SEEN_MS : HANDED_UNSEEN_MS)) {
       j->state = JOB_HANDED;
       j->next_poll_ms = now + POLL_HANDED_MS;
-      snprintf(j->message, sizeof(j->message),
+      snprintf(j->message, sizeof(j->message), "%s", j->vague ?
+               "not under Downloads any more: installed, or cancelled there" :
                "follow it under Downloads on the console");
     }
   }
   return 0;
+}
+
+/* The installer does not have job id any more, and it may have finished it or
+   not: a title that is not on the console after a while was not installed.
+   One that is there can be from before, so that says nothing. Returns 1 when
+   the job is over now. */
+static int
+not_installed(int id) {
+  char title[10] = "";
+  int over = 0;
+  job_t *j;
+
+  pthread_mutex_lock(&g_lock);
+  if((j=find_job(id)) && j->vague && is_loading(j->state) &&
+     now_ms() - j->seen_ms >= NOT_THERE_MS && strlen(j->content_id) > 16 &&
+     j->content_id[6] == '-') {
+    snprintf(title, sizeof(title), "%.9s", j->content_id + 7);
+  }
+  pthread_mutex_unlock(&g_lock);
+  if(!title[0] || platform_app_exists(title)) {
+    return 0;
+  }
+  pthread_mutex_lock(&g_lock);
+  if((j=find_job(id)) && j->vague && is_loading(j->state)) {
+    set_cancelled(j, j->cancel ? "cancelled" : "cancelled on the console");
+    over = 1;
+  }
+  pthread_mutex_unlock(&g_lock);
+  return over;
 }
 
 /* Asks the installer about every job that is due. */
@@ -1739,7 +1859,8 @@ poll_due(void) {
 
     if(j->id && j->content_id[0] && j->state != JOB_QUEUED &&
        j->state != JOB_DONE && j->state != JOB_FAILED &&
-       now >= j->next_poll_ms) {
+       now >= j->next_poll_ms &&
+       !(j->state == JOB_HANDED && has_newer(j))) {
       job_ids[count] = j->id;
       snprintf(ids[count], CONTENT_ID_MAX, "%s", j->content_id);
       count++;
@@ -1750,29 +1871,31 @@ poll_due(void) {
   for(i = 0; i < count; i++) {
     char name[NAME_MAX_LEN] = "", url[URL_MAX] = "";
     install_status_t st;
+    int64_t asked = now_ms();
     int found = !platform_install_status(ids[i], &st);
-    int failed = 0;
+    int failed = 0, over = 0;
     job_t *j;
 
     pthread_mutex_lock(&g_lock);
     if((j=find_job(job_ids[i])) && j->state != JOB_DONE &&
        j->state != JOB_FAILED) {
-      int was_loading = is_loading(j->state);
+      int was_loading = is_loading(j->state), ours = j->cancel;
 
-      failed = apply_status(j, found, &st, now_ms());
-      if(j->cancel) {
+      failed = apply_status(j, found, &st, asked, now_ms());
+      if(ours) {             /* with POST /api/cancel, at this moment */
         failed = 0;
         if(j->state == JOB_FAILED) {
-          set_cancelled(j);
+          set_cancelled(j, "cancelled");
         }
       }
       snprintf(name, sizeof(name), "%s", j->name);
-      if(was_loading && !is_loading(j->state) && j->route == ROUTE_RELAY) {
+      if(was_loading && j->route == ROUTE_RELAY) {
         snprintf(url, sizeof(url), "%s", j->url);
+        over = !is_loading(j->state);
       }
     }
     pthread_mutex_unlock(&g_lock);
-    if(url[0]) {
+    if((not_installed(job_ids[i]) || over) && url[0]) {
       /* The installer has the whole package, or gave up: what the fast
          relay holds for the link goes now. */
       fast_forget(url);
@@ -1804,6 +1927,7 @@ worker_main(void *arg) {
     note_ends();
     journal_flush();
     if(submit_next()) {
+      poll_due();
       continue;
     }
     poll_due();

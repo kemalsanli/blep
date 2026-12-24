@@ -22,7 +22,9 @@
    Plain ES5, so it also runs in the PS5's own browser.
 
    Copyright (C) 2026 Kemal Sanlı
-   SPDX-License-Identifier: GPL-3.0-or-later  */
+   SPDX-License-Identifier: MIT
+   Copy it into any project, with these lines; the license's text:
+   https://github.com/kemalsanli/blep/blob/main/LICENSES/MIT.txt  */
 
 (function () {
   "use strict";
@@ -145,7 +147,7 @@
     if (job) { item.job = job; }
     known[item.url] = { state: state, text: text, detail: detail, job: item.job };
     if (state === "downloading") {
-      text = "Downloading " + (pct >= 0 ? pct + "%" : "\u2026");
+      text = (job && job.paused ? "Paused " : "Downloading ") + (pct >= 0 ? pct + "%" : "\u2026");
     }
     text = text || (state === "idle" ? item.idleText : TEXT[state]) || state;
     if (item.keepLabel) {
@@ -177,16 +179,17 @@
     updateAll();
   }
 
-  /* The package was installed and then deleted on the console. */
+  /* The console does not have it: it was installed and then deleted there, or
+     the user cancelled it, here or under Downloads. The button offers it again. */
   function deleted(job) {
-    return job.state === "done" && job.installed === false;
+    return job.state === "done" ? job.installed === false : job.state === "failed" && job.cancelled === true;
   }
 
   function fromJob(item, job) {
     var text = null, detail = job.message || "";
 
     if (deleted(job)) {
-      forget(item);
+      item.job = null;
       show(item, "idle");
       return;
     }
@@ -218,8 +221,17 @@
     return b;
   }
 
+  /* The console needs whole addresses: "/files/42" is read as in a link. */
+  function whole(address) {
+    var a = document.createElement("a");
+
+    if (!address) { return ""; }
+    a.href = address;
+    return a.href;
+  }
+
   function urlOf(el) {
-    return el.getAttribute("data-blep-url") || el.href;
+    return whole(el.getAttribute("data-blep-url")) || el.href;
   }
 
   function isPackage(el) {
@@ -276,24 +288,33 @@
       }
       if (item.state === "lost") {
         failures = 0;
+        show(item, "checking");
         poll();
         return;
       }
       forget(item);   /* a new try: the old job no longer speaks for it */
       show(item, "checking");
-      install(item.url, {
-        name: item.link.getAttribute("data-blep-name") || "",
-        icon: item.link.getAttribute("data-blep-icon") || ""
-      }).then(function (res) {
-        answered(item, res, res.ok ? res.results && res.results[0] : res);
+      send(item).then(function (res) {
+        answered(item, res);
       }, function () {
         unreachable(item);
       });
     };
   }
 
-  /* One answer for one item: a job to follow, or a refusal. */
-  function answered(item, res, result) {
+  function send(item) {
+    return install(item.url, {
+      name: item.link.getAttribute("data-blep-name") || "",
+      icon: whole(item.link.getAttribute("data-blep-icon"))
+    });
+  }
+
+  /* One answer for one item: a job to follow, or a refusal. "results" is
+     blep's own; the standard has only "ids". */
+  function answered(item, res) {
+    res = res || {};
+    var result = !res.ok ? res : res.results ? res.results[0] : { id: (res.ids || [])[0] };
+
     if (result && result.id) {
       item.job = { id: result.id };
       show(item, "queued", null, result.duplicate ? "Already on its way to the PS5." : "");
@@ -308,7 +329,7 @@
   function fields(item) {
     var q = "url=" + encodeURIComponent(item.url);
     var name = item.link.getAttribute("data-blep-name");
-    var icon = item.link.getAttribute("data-blep-icon");
+    var icon = whole(item.link.getAttribute("data-blep-icon"));
 
     if (name) { q += "&name=" + encodeURIComponent(name); }
     if (icon) { q += "&icon=" + encodeURIComponent(icon); }
@@ -377,6 +398,8 @@
     timer = null;
     if (!active() || document.hidden) { return; }
     asking = true;
+    var had = {};            /* a link sent after this is not in the answer yet */
+    items.forEach(function (item) { if (item.job && item.job.id) { had[item.job.id] = true; } });
     request("GET", "/api/jobs").then(function (data) {
       var byId = {};
       asking = false;
@@ -384,9 +407,11 @@
       failures = 0;
       items.forEach(function (item) {
         if (!item.job || !item.job.id || FINAL[item.state]) { return; }
-        if (byId[item.job.id]) {
-          fromJob(item, byId[item.job.id]);
-        } else {
+        var job = byId[item.job.id];
+        /* the numbers start again when blep does */
+        if (job && (!item.job.url || item.job.url === job.url)) {
+          fromJob(item, job);
+        } else if (had[item.job.id]) {
           show(item, "handed", null, "Check Downloads on the PS5.");
         }
       });
@@ -481,21 +506,24 @@
     });
   }
 
+  /* One after another: each link is looked at before the next is sent. */
   function installAll() {
     var todo = items.filter(function (item) { return item.state === "idle"; });
 
-    while (todo.length) {
-      (function (chunk) {
-        chunk.forEach(function (item) { forget(item); show(item, "checking"); });
-        install(chunk.map(function (item) { return item.url; })).then(function (res) {
-          chunk.forEach(function (item, i) {
-            answered(item, res, res.ok ? res.results[i] : res);
-          });
-        }, function () {
-          chunk.forEach(unreachable);
-        });
-      })(todo.splice(0, 16));
+    function next() {
+      var item = todo.shift();
+
+      if (!item) { return; }
+      send(item).then(function (res) {
+        answered(item, res);
+        next();
+      }, function () {
+        unreachable(item);
+        todo.splice(0).forEach(unreachable);
+      });
     }
+    todo.forEach(function (item) { forget(item); show(item, "checking"); });
+    next();
   }
 
   /* ---- start -------------------------------------------------------------- */

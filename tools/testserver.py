@@ -38,6 +38,8 @@ for more than 1 MiB of that address, from 1:
 
     /keep/             keep the connection open after an answer
     /rate/<KiB/s>/     each connection sends at that rate
+    /ramp/<MiB>/<KiB/s>/  and at this one once so much of that address was
+                       sent, all connections together
     /drop/<n>/         every n-th request is cut in the middle of its body
     /stall/<n>/<bytes>/  the n-th request stops after <bytes> and stays open
     /maxconn/<n>/      503 while n requests of that address are being served
@@ -148,6 +150,7 @@ class Counters:
     requests = {}       # address -> large requests so far
     serving = {}        # address -> requests being served
     wrong = {}          # address -> the request that gets the wrong range
+    ramped = {}         # address -> bytes sent on the way to its faster rate
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -407,6 +410,9 @@ class Handler(BaseHTTPRequestHandler):
                 elif word == "stall":
                     opts["stall"] = (int(parts[i + 1]), int(parts[i + 2]))
                     i += 3
+                elif word == "ramp":
+                    opts["ramp"] = (int(parts[i + 1]) << 20, int(parts[i + 2]) * 1024)
+                    i += 3
                 elif word == "tag":
                     i += 2
                 elif word in ("rate", "drop", "maxconn", "busy", "flip", "wrongrange",
@@ -477,6 +483,7 @@ class Handler(BaseHTTPRequestHandler):
         stall = opts.get("stall")
         stall_at = stall[1] if stall and number == stall[0] else None
         rate = opts.get("rate", 0) * 1024
+        ramp = opts.get("ramp") if rate else None
         keep = opts.get("keep", False) and cut is None and stall_at is None
         if not keep:
             self.close_connection = True
@@ -498,7 +505,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return self.record(status, "head", sent=0, **more)
         step = CHUNK if not rate else max(4096, min(CHUNK, rate // 10))
-        began = time.time()
+        began, before = time.time(), 0
         try:
             self.end_headers()       # fails too when the client has left
             while sent < length:
@@ -527,8 +534,13 @@ class Handler(BaseHTTPRequestHandler):
                     except OSError:
                         pass
                     break
+                if ramp:
+                    with Counters.lock:
+                        Counters.ramped[path] = Counters.ramped.get(path, 0) + n
+                        if Counters.ramped[path] >= ramp[0]:
+                            began, before, rate, ramp = time.time(), sent, ramp[1], None
                 if rate:
-                    ahead = sent / rate - (time.time() - began)
+                    ahead = (sent - before) / rate - (time.time() - began)
                     if ahead > 0:
                         time.sleep(ahead)
         except (BrokenPipeError, ConnectionResetError, ssl.SSLError, OSError):

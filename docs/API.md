@@ -223,11 +223,22 @@ is installed once.
 | `debrid` | The link could not be resolved through Real-Debrid, or the token was not kept; `error` says why | |
 | `installer` | `POST /api/cancel`: the console's installer did not let go of the package; cancel it under Downloads | |
 | `tile` | The [tile](#a-tile-in-the-media-tab-apitile) could not be added; `error` says why | |
-| `library` | The [file server](#your-file-server-apilibrary) gave no list, or another site's page asked for it; `error` says why | |
+| `library` | The [file server](#your-file-server-apilibrary) gave no list; `error` says why | |
 | `library_unset` | No file server is set | |
+| `own_page` | A page of another site asked for something that is only for [blep's own page](#for-bleps-own-page), with status 403 | |
 | `browser` | The [switch for the console's browser](#the-consoles-browser-apibrowser) could not be set; `error` says why | |
 
 New codes may be added; treat an unknown code like `bad_request`.
+
+### For blep's own page
+
+Any page can install a link, follow the jobs and cancel them. The settings, the
+log and your file server are not for every site that you visit: `/api/debrid`,
+`/api/browser`, `/api/tile`, `/api/log` and `/api/library` with all below it carry
+no CORS headers, and a request that a page of another site made (`Origin`,
+`Sec-Fetch-Site`, or a public name in `Host`) is refused with status 403 and code
+`own_page`. blep's own page, opened by the console's address, and programs such
+as `curl` are not affected.
 
 ## Jobs
 
@@ -253,8 +264,11 @@ New codes may be added; treat an unknown code like `bad_request`.
 | `handed` | The installer stopped reporting the package before blep saw it finish; check Downloads on the console. **Final.** |
 | `failed` | `error` holds the console's error code as `"0x…"`, `message` a reason. **Final.** |
 
-- `system` is the installer's own word: `transferring`, `promoting`,
-  `playable` (done), `error`, `none`.
+- `system` is the installer's own word: `transferring`, `paused`,
+  `promoting`, `playable` (done), `error`, `none`.
+- `paused` is there, and `true`, only while the user has paused the download
+  under Downloads on the console. The job stays `downloading`; it goes on when
+  the user continues it there.
 - `cover` is there once blep has [the package's own
   picture](#a-packages-own-name-and-picture).
 - `installed` is there only for a `done` job, once blep has asked the console:
@@ -269,7 +283,8 @@ New codes may be added; treat an unknown code like `bad_request`.
   to the installer.
 - To follow a job, ask `GET /api/jobs/<id>` once a second until the state is
   final. A job dropped from the list answers 404 `not_found`; treat that as
-  `handed`.
+  `handed`. Numbers start at 1 again when blep does, so compare `url` as well
+  before you follow a number that you kept.
 - `POST /api/cancel` with `{"id": <job>}` ends a job at any stage: a page
   that waits for the user is closed, and the console's installer is asked to
   drop a package it is downloading. The console keeps one install per
@@ -281,6 +296,13 @@ New codes may be added; treat an unknown code like `bad_request`.
   404 `not_found`: no such job is in progress. 409 `installer`: the console's
   installer did not let go of it, or blep does not know it there
   (`handed`); cancel it under Downloads.
+- A download that the user cancels under Downloads on the console ends the
+  same way: `failed` with `"cancelled": true`, and the message `cancelled on
+  the console`. That takes a few seconds, or half a minute when less than some
+  200 MB were missing: the console says the same of an install that has ended,
+  so blep then looks whether the title is there. When it was there before
+  (an update, say), blep cannot tell, and the job ends as `handed`. Sending the
+  link again is a new install.
 - `POST /api/clear` removes the finished jobs from the list.
 
 Installer error codes blep explains in `message`:
@@ -431,10 +453,8 @@ blep can keep the address of one file server that you name, and show its
 packages on the page `/library`. [LIBRARY.md](LIBRARY.md) says how to set it
 up and what blep reads. blep comes without any address.
 
-These endpoints are for blep's own pages and for programs. They carry no CORS
-headers, and a request that a page of another site made (`Origin`,
-`Sec-Fetch-Site`, or a public name in `Host`) is refused with status 403 and
-code `library`: what your server lists is not for every site you visit.
+These endpoints are [for blep's own pages](#for-bleps-own-page) and for
+programs: what your server lists is not for every site you visit.
 
 | Request | Answer |
 |---|---|
@@ -558,12 +578,9 @@ In the [job list](#jobs) a job that went through Real-Debrid has
 one. The same hoster link sent again while in progress gets the same job
 without asking Real-Debrid again.
 
-The console downloads from Real-Debrid itself, so the speed is that of its
-downloader over the internet. Measured on firmware 4.03: a 2.2 GB PS4
-package came at about 9 MB/s, where a computer on the same line got
-46 MB/s from the same Real-Debrid server; the same downloader reaches
-98 MB/s on the LAN. For big packages, download them to a NAS first and
-install from there.
+The package comes through [the fast relay](#the-fast-relay) where that can be
+used: the console's own downloader gets some 9 MB/s from Real-Debrid, where the
+relay got 45 MB/s on the same line (firmware 4.03).
 
 ### How the token is protected
 
@@ -611,8 +628,8 @@ Things to know:
   again. The kernel log says `TLS: not usable …`.
 - The token is stored on the console in `/data/blep/debrid`, readable by
   other payloads.
-- This covers the calls to Real-Debrid's API. The package itself is
-  downloaded by the console's installer, as before.
+- This covers the calls to Real-Debrid's API. The package itself comes over
+  [the fast relay](#the-fast-relay) or is downloaded by the console's installer.
 
 ## The install page: `GET /install`
 
@@ -653,7 +670,8 @@ the button. It uses only the endpoints on this page. See
 
 On every button blep sets `data-blep-state` (`idle`, `checking`, `queued`,
 `starting`, `downloading`, `installing`, `done`, `handed`, `refused`,
-`failed`, `unreachable`, and `link` where the page can reach blep neither
+`failed`, `captcha`, `waiting`, `unreachable`, `lost` when blep stopped
+answering, and `link` where the page can reach blep neither
 by call nor by image: a tap then opens blep's install page) and the CSS variable `--blep-progress` (`0%` to
 `100%`), and fires `blep:state` on the link or element with
 `detail = {state, text, detail, job}`. `window.Blep` has `version`, `base`,
@@ -866,8 +884,8 @@ is genuine. Direct downloads use the system's own checks.
 ## Browsers, CORS and trust
 
 Every response carries `Access-Control-Allow-Origin: *`, so pages on other
-origins can call the API. The one exception is
-[your file server](#your-file-server-apilibrary).
+origins can call the API. The exceptions are the settings, the log and your
+file server: they are [for blep's own page](#for-bleps-own-page).
 
 From an `http://` page (a NAS, a file server, a host on your network),
 `fetch` to blep works in every current browser, the PS5's included.

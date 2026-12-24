@@ -4,8 +4,10 @@ blep does one thing: it installs a package on the PS5 from a link. This page
 shows how to put that one tap wherever people find their packages, with the
 result shown right there: no detour to another page, no confirmation.
 
-What a page, an app, a file server or another installer has to do to work
-with all the others is on one page: [STANDARD.md](STANDARD.md). The reference
+These are recipes for blep. What a page, an app, a file server or another
+installer has to do to work with all the others, blep or not, is on one page:
+[the standard](STANDARD.md). `tools/check_standard.py` says whether yours does.
+The reference
 for every endpoint is [API.md](API.md); the machine-readable
 version is [openapi.json](openapi.json) (also at `GET /api/openapi.json`).
 
@@ -45,12 +47,16 @@ to it. A tap installs, and the button itself shows what happens:
 | Checking… | blep is checking the link (reachable, a package, fits). |
 | Queued / Starting… | Handed to the console's installer. |
 | Downloading 34% | The button fills as a progress bar. |
+| Paused 34% | Paused under Downloads on the PS5; continue it there. |
 | Installing… | Downloaded; the console is installing. |
 | Installed ✓ | Done. |
 | Sent to PS5 ✓ | The console has it; follow it under Downloads on the PS5. |
+| Check on the TV | The link is behind a check that you pass in the console's browser. |
+| Server busy… | The server with the file is busy; blep asks it again by itself. |
 | Not enough space | Red; the tooltip says how much is needed and free. A tap retries. |
 | Not a package / Link answered 403 / PS5 can't reach the link | Red, with the reason in the tooltip. A tap retries. |
 | Can't reach PS5 · Retry | blep is not running or not on this network. |
+| Status unavailable | blep stopped answering; the PS5 goes on by itself. A tap asks again. |
 
 Lists that the page builds later (from JSON, after a search) get buttons
 too. After a reload, packages that are installing or were installed show
@@ -64,14 +70,15 @@ them all with one tap:
 <button data-blep-all>Install all on PS5</button>
 ```
 
-The script is plain ES5 of about 13 KB, with no dependencies.
+The script is plain ES5 of about 20 KB, with no dependencies.
 
 ### Host a copy
 
 Loading the script from the console works only while blep runs, so when
 blep is off the buttons do not appear at all. To keep them, and to explain
 why a tap fails, host a copy of [`web/blep.js`](../web/blep.js) with your
-page and say where the console is:
+page and say where the console is. It is under the MIT license, so it fits into
+any project.
 
 ```html
 <script src="/js/blep.js" data-console="192.168.1.50:2537"></script>
@@ -153,9 +160,9 @@ stylesheet draws each state:
 For an icon button, add `data-blep-label="off"`: blep leaves its content
 alone and puts the state in the tooltip and `aria-label` instead. A file
 manager can then show the state wherever it likes from the `blep:state`
-event. The states are the ones in the table above: `idle`, `checking`,
-`queued`, `starting`, `downloading`, `installing`, `done`, `handed`,
-`refused`, `failed`, `unreachable`, `link`.
+event. The states are `idle`, `checking`, `queued`, `starting`, `downloading`,
+`installing`, `done`, `handed`, `refused`, `failed`, `unreachable`, `lost`,
+`link`, `captcha` and `waiting`; treat one that you do not know like `queued`.
 
 Pages that redraw their lists (sorting, filtering, a new folder) can throw
 the old buttons away: when the same link is drawn again, its button shows
@@ -176,8 +183,7 @@ Blep.install("http://nas.local/PS5/game.pkg", { name: "Astro Explorer" })
   });
 
 document.addEventListener("blep:state", function (e) {
-  // e.target is the link; e.detail.state is one of checking, queued, starting,
-  // downloading, installing, done, handed, refused, failed, unreachable, link;
+  // e.target is the link; e.detail.state is one of the states above;
   // e.detail.job is the job from blep, e.detail.detail a reason for people.
 });
 

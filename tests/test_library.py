@@ -325,8 +325,18 @@ def test_other_sites_get_nothing(s):
                         {"Referer": "https://evil.test/" + "x" * 500},
                         {"Origin": "http://127.0.0.1:1"}):
             status, d = s.call(method, path, {"url": ""} if method == "POST" else None, headers)
-            assert status == 403 and d["code"] == "library", (method, path, headers, status, d)
+            assert status == 403 and d["code"] == "own_page", (method, path, headers, status, d)
     assert s.call("GET", "/api/library")[1]["set"] is True
+    for headers in ({"Origin": "http://evil.test"}, {"Sec-Fetch-Site": "cross-site"}, {"Host": "evil.test"}):
+        for method, path, body in (("GET", "/api/debrid", None), ("POST", "/api/debrid", '{"token": ""}'),
+                                   ("GET", "/api/browser", None), ("POST", "/api/browser", '{"on": true}'),
+                                   ("GET", "/api/tile", None), ("POST", "/api/tile", None)):
+            status, h, data = request(s, method, path, body, headers)
+            assert status == 403 and json.loads(data)["code"] == "own_page", (method, path, headers, status, data)
+            assert "Access-Control-Allow-Origin" not in h, (method, path, h)
+        for path in ("/api", "/api/jobs"):          # any page can ask these
+            assert request(s, "GET", path, None, headers)[0] == 200, (path, headers)
+    assert request(s, "GET", "/api/browser", None, {})[0] == 200
     for headers in ({"Origin": f"http://{here}", "Sec-Fetch-Site": "same-origin"}, {"Sec-Fetch-Site": "none"},
                     {"Host": "ps5:2537"}, {"Host": "ps5.lan"}, {"Host": "PS5.Home.Arpa:2537"}, {"Host": "ps5.arpa"},
                     {"Host": "[::1]:2537"}, {"Referer": f"http://{here}/library"}, {"Referer": f"http://{here}"},

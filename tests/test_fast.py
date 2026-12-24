@@ -293,9 +293,10 @@ def test_ps5_package_through_the_window(env):
         # (the field names what served the last large request: the file's
         # last 11 MiB, read before the body, were answered plain)
         assert "window" in seen["fast"] and seen["fast"] <= {"window", "plain"}, seen
-        # RAM: never more than K blocks of half an 18 MiB request
-        assert 0 < seen["mapped"] <= SLOTS * 9 * MiB, seen
-        assert seen["slots"] == SLOTS, seen
+        # RAM: K blocks of half an 18 MiB request, never more. (How many of
+        # them were in use is a look at one moment, and those can be missed.)
+        assert seen["mapped"] == SLOTS * 9 * MiB, seen
+        assert SLOTS - 2 <= seen["slots"] <= SLOTS, seen
         fast = b.wait_idle()
         assert fast["links"] == [], fast     # forgotten with the job
         assert fast["handshakes_peak"] <= HS_MAX, fast
@@ -362,7 +363,10 @@ def test_ps4_package_and_its_grid(env):
         first, last = span(e)
         assert (first - 7340032) % (8 * MiB) == 0, e
         assert last - first + 1 <= 8 * MiB, e
-    assert sum(e["sent"] for e in grid) == size - 7340032
+    # as above: when the second request came first, one connection is left
+    left = [e for e in grid if e.get("note") == "client left"]
+    sent = sum(e["sent"] for e in grid if e not in left)
+    assert len(left) <= 2 and sent == size - 7340032, (sent, left)
 
 
 def test_the_window_is_several_times_faster_than_plain(env):
