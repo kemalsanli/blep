@@ -1,0 +1,17 @@
+# blep
+
+> An open standard for installing packages (.pkg) on a jailbroken PS5 from a link, and the payload that does it. It listens on TCP port 2537 of the console.
+
+## Documentation
+
+- [The blep standard, version 1](https://kemalsanli.github.io/blep/standard.md): The agreement: pages, senders, lists and installers that work together
+- [Integrating blep](https://kemalsanli.github.io/blep/integration.md): Recipes: a button for your page or file server, phones, apps and scripts
+- [Your file server on the TV](https://kemalsanli.github.io/blep/library.md): Your file server as a shelf on the TV, and the list as JSON
+- [blep API, version 1](https://kemalsanli.github.io/blep/api.md): Every request, field and code of blep
+
+## For programs
+
+- [OpenAPI](https://kemalsanli.github.io/blep/openapi.json): the requests
+- [JSON schema](https://kemalsanli.github.io/blep/list.schema.json): a folder's list
+- [check_standard.py](https://github.com/kemalsanli/blep/blob/main/tools/check_standard.py): checks a program, a list or a page
+- [installer.py](https://github.com/kemalsanli/blep/blob/main/examples/installer.py): the smallest installer that follows the standard

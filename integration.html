@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Integrating blep</title>
+<meta name="description" content="Recipes: a button for your page or file server, phones, apps and scripts">
+<link rel="icon" href="blep.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="alternate" type="text/markdown" href="integration.md">
+</head>
+<body>
+<a class="skip" href="#content">To the text</a>
+<header class="top"><nav aria-label="Pages"><a class="home" href="./"><img src="blep.svg" alt="">blep</a><a href="standard.html">Standard</a><a href="integration.html" aria-current=page>Integrate</a><a href="library.html">File server</a><a href="api.html">API</a><a href="https://github.com/kemalsanli/blep">GitHub</a></nav></header>
+<div class="page"><aside class="toc"><div><nav aria-label="On this page"><a href="#a-file-server-or-nas-page">A file server or NAS page</a><a href="#your-own-page">Your own page</a><a href="#the-install-link">The install link</a><a href="#iphone-and-ipad">iPhone and iPad</a><a href="#android">Android</a><a href="#apps-scripts-and-servers">Apps, scripts and servers</a><a href="#the-bookmarklet">The bookmarklet</a><a href="#the-ps5s-own-browser">The PS5&#x27;s own browser</a><a href="#what-makes-a-link-installable">What makes a link installable</a><a href="#troubleshooting">Troubleshooting</a></nav></div></aside>
+<main id="content">
+<h1 id="integrating-blep">Integrating blep</h1>
+<p>blep does one thing: it installs a package on the PS5 from a link. This page
+shows how to put that one tap wherever people find their packages, with the
+result shown right there: no detour to another page, no confirmation.</p>
+<p>These are recipes for blep. What a page, an app, a file server or another
+installer has to do to work with all the others, blep or not, is on one page:
+<a href="standard.html">the standard</a>. <code>tools/check_standard.py</code> says whether yours does.
+The reference
+for every endpoint is <a href="api.html">API.md</a>; the machine-readable
+version is <a href="openapi.json">openapi.json</a> (also at <code>GET /api/openapi.json</code>).</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>You have</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A file server or NAS page on plain <code>http://</code></td>
+<td><a href="#a-file-server-or-nas-page">One line of script</a></td>
+</tr>
+<tr>
+<td>A file server on <code>https://</code></td>
+<td><a href="#on-https">A reverse proxy</a></td>
+</tr>
+<tr>
+<td>A folder of packages on a NAS or a computer, and a TV</td>
+<td><a href="library.html">Your file server as a shelf</a>: nothing to add to the server</td>
+</tr>
+<tr>
+<td>Your own page or web app</td>
+<td><a href="#your-own-page"><code>data-blep-url</code> and <code>Blep.install</code></a></td>
+</tr>
+<tr>
+<td>A link to share in a chat or an email</td>
+<td><a href="#the-install-link">The install link</a></td>
+</tr>
+<tr>
+<td>A link to a file hoster (MEGA, 1fichier, …)</td>
+<td>A Real-Debrid token on blep's page (<strong>File hosters</strong>); then <a href="api.html#file-hosters-through-debrid">any of these</a></td>
+</tr>
+<tr>
+<td>An iPhone</td>
+<td><a href="#iphone-and-ipad">A Shortcut in the share sheet</a></td>
+</tr>
+<tr>
+<td>An Android phone</td>
+<td><a href="#android">What works</a></td>
+</tr>
+<tr>
+<td>An app, a script, a server</td>
+<td><a href="#apps-scripts-and-servers">The HTTP API</a></td>
+</tr>
+<tr>
+<td>Any web page with .pkg links</td>
+<td><a href="#the-bookmarklet">The bookmarklet</a></td>
+</tr>
+<tr>
+<td>The PS5's own browser</td>
+<td><a href="#the-ps5s-own-browser">It works there too</a></td>
+</tr>
+<tr>
+<td>A page made for the PS5's browser: a jailbreak host, a homebrew store</td>
+<td><a href="#hosts-and-stores">Two calls, from <code>http://</code> or <code>https://</code></a></td>
+</tr>
+</tbody>
+</table></div>
+<p>All examples use <code>192.168.1.50</code> for the console. Give yours a fixed address
+in your router (a DHCP reservation) so links and shortcuts keep working;
+blep shows its address on the TV when it starts.</p>
+<h2 id="a-file-server-or-nas-page">A file server or NAS page<a class="at" href="#a-file-server-or-nas-page" aria-label="Link to this part">#</a></h2>
+<p>Add one line to the page that lists your files:</p>
+<pre><code class="language-html">&lt;script src=&quot;http://192.168.1.50:2537/blep.js&quot;&gt;&lt;/script&gt;
+</code></pre>
+<p>Every link whose path ends in <code>.pkg</code> gets an <strong>Install on PS5</strong> button next
+to it. A tap installs, and the button itself shows what happens:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Button</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Install on PS5</td>
+<td>Ready.</td>
+</tr>
+<tr>
+<td>Checking…</td>
+<td>blep is checking the link (reachable, a package, fits).</td>
+</tr>
+<tr>
+<td>Queued / Starting…</td>
+<td>Handed to the console's installer.</td>
+</tr>
+<tr>
+<td>Downloading 34%</td>
+<td>The button fills as a progress bar.</td>
+</tr>
+<tr>
+<td>Paused 34%</td>
+<td>Paused under Downloads on the PS5; continue it there.</td>
+</tr>
+<tr>
+<td>Installing…</td>
+<td>Downloaded; the console is installing.</td>
+</tr>
+<tr>
+<td>Installed ✓</td>
+<td>Done.</td>
+</tr>
+<tr>
+<td>Sent to PS5 ✓</td>
+<td>The console has it; follow it under Downloads on the PS5.</td>
+</tr>
+<tr>
+<td>Check on the TV</td>
+<td>The link is behind a check that you pass in the console's browser.</td>
+</tr>
+<tr>
+<td>Server busy…</td>
+<td>The server with the file is busy; blep asks it again by itself.</td>
+</tr>
+<tr>
+<td>Not enough space</td>
+<td>Red; the tooltip says how much is needed and free. A tap retries.</td>
+</tr>
+<tr>
+<td>Not a package / Link answered 403 / PS5 can't reach the link</td>
+<td>Red, with the reason in the tooltip. A tap retries.</td>
+</tr>
+<tr>
+<td>Can't reach PS5 · Retry</td>
+<td>blep is not running or not on this network.</td>
+</tr>
+<tr>
+<td>Status unavailable</td>
+<td>blep stopped answering; the PS5 goes on by itself. A tap asks again.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Lists that the page builds later (from JSON, after a search) get buttons
+too. After a reload, packages that are installing or were installed show
+their state again. The PS5 itself shows a notification for every download.</p>
+<p>To install several at once, add a button with <code>data-blep-all</code> anywhere on
+the page. It counts the packages that are not installed yet and installs
+them all with one tap:</p>
+<pre><code class="language-html">&lt;button data-blep-all&gt;Install all on PS5&lt;/button&gt;
+</code></pre>
+<p>The script is plain ES5 of about 20 KB, with no dependencies.</p>
+<h3 id="host-a-copy">Host a copy<a class="at" href="#host-a-copy" aria-label="Link to this part">#</a></h3>
+<p>Loading the script from the console works only while blep runs, so when
+blep is off the buttons do not appear at all. To keep them, and to explain
+why a tap fails, host a copy of <a href="https://github.com/kemalsanli/blep/blob/main/web/blep.js"><code>web/blep.js</code></a> with your
+page and say where the console is. It is under the MIT license, so it fits into
+any project.</p>
+<pre><code class="language-html">&lt;script src=&quot;/js/blep.js&quot; data-console=&quot;192.168.1.50:2537&quot;&gt;&lt;/script&gt;
+</code></pre>
+<p><code>data-console</code> takes <code>host:port</code>, a full URL, or a path on your own server
+(see below).</p>
+<h3 id="on-https">On https<a class="at" href="#on-https" aria-label="Link to this part">#</a></h3>
+<p>Browsers will not let an <code>https://</code> page call <code>http://192.168.1.50:2537</code>
+(mixed content: Safari and Firefox block it; Chrome asks first). If your
+server can proxy, forward a path to the console and point the script at
+it. The browser then only talks to your own server:</p>
+<pre><code class="language-caddy"># Caddyfile
+handle_path /blep/* {
+	reverse_proxy 192.168.1.50:2537
+}
+</code></pre>
+<pre><code class="language-nginx"># nginx
+location /blep/ { proxy_pass http://192.168.1.50:2537/; }
+</code></pre>
+<pre><code class="language-html">&lt;script src=&quot;/js/blep.js&quot; data-console=&quot;/blep&quot;&gt;&lt;/script&gt;
+</code></pre>
+<p>Without a proxy, the script still works where it can. Where the browser
+blocks the call, a button installs through an image request, which the
+PS5's own browser allows: the button then says <strong>Sent to PS5 ✓</strong>, or <strong>Not
+installed</strong> while the TV shows why. Where images are blocked too (most
+desktop browsers upgrade them to <code>https://</code>), the button turns into
+<strong>Install via blep ↗</strong>: a tap opens blep's install page, which every
+browser allows.</p>
+<p>On an <code>https://</code> page, load the script from your own server
+(<a href="#host-a-copy">a copy</a>): the browser blocks a script from an <code>http://</code>
+console.</p>
+<h2 id="your-own-page">Your own page<a class="at" href="#your-own-page" aria-label="Link to this part">#</a></h2>
+<p>Mark any element with the package's URL; the button appears next to it:</p>
+<pre><code class="language-html">&lt;span data-blep-url=&quot;http://nas.local/PS5/game.pkg&quot;
+      data-blep-name=&quot;Astro Explorer&quot;
+      data-blep-icon=&quot;http://nas.local/PS5/game.png&quot;&gt;Astro Explorer&lt;/span&gt;
+</code></pre>
+<ul>
+<li><code>data-blep-name</code>: the name the console shows. Leave it out unless you know a
+better one than the package's own, which blep reads from it.</li>
+<li><code>data-blep-icon</code>: a cover image; the console's Downloads list shows it.
+Without it that is the package's own picture.</li>
+<li><code>data-blep=&quot;off&quot;</code>: no button for this <code>.pkg</code> link.</li>
+</ul>
+<h3 id="your-own-button">Your own button<a class="at" href="#your-own-button" aria-label="Link to this part">#</a></h3>
+<p>Put <code>data-blep-url</code> on a <code>&lt;button&gt;</code> of your page and blep uses that button
+instead of adding one. It keeps your styles and changes only its text, its
+<code>data-blep-state</code> attribute and the <code>--blep-progress</code> CSS variable, so your
+stylesheet draws each state:</p>
+<pre><code class="language-html">&lt;button class=&quot;install&quot; data-blep-url=&quot;http://nas.local/PS5/game.pkg&quot;&gt;Install&lt;/button&gt;
+</code></pre>
+<pre><code class="language-css">.install[data-blep-state=&quot;downloading&quot;] {
+  background: linear-gradient(to right, #6fb5a5 var(--blep-progress), #293c35 var(--blep-progress));
+}
+.install[data-blep-state=&quot;done&quot;] { background: #2e9d6a; }
+.install[data-blep-state=&quot;refused&quot;], .install[data-blep-state=&quot;failed&quot;] { background: #ef9b8f; }
+</code></pre>
+<p>For an icon button, add <code>data-blep-label=&quot;off&quot;</code>: blep leaves its content
+alone and puts the state in the tooltip and <code>aria-label</code> instead. A file
+manager can then show the state wherever it likes from the <code>blep:state</code>
+event. The states are <code>idle</code>, <code>checking</code>, <code>queued</code>, <code>starting</code>, <code>downloading</code>,
+<code>installing</code>, <code>done</code>, <code>handed</code>, <code>refused</code>, <code>failed</code>, <code>unreachable</code>, <code>lost</code>,
+<code>link</code>, <code>captcha</code> and <code>waiting</code>; treat one that you do not know like <code>queued</code>.</p>
+<p>Pages that redraw their lists (sorting, filtering, a new folder) can throw
+the old buttons away: when the same link is drawn again, its button shows
+the last state at once.</p>
+<p><strong>Example: a file manager.</strong> One on a NAS adds a small
+console icon next to each <code>.pkg</code> row. It loads <code>blep.js</code> from the console
+only when the page opens; if blep is not running, the script does not load
+and no icon appears. On <code>load</code> it redraws its rows with the icons, and a
+<code>blep:state</code> listener writes &quot;PS5: Downloading 34%&quot; under the file name.</p>
+<p>To draw your own UI, call the script and listen to its events:</p>
+<pre><code class="language-js">Blep.install(&quot;http://nas.local/PS5/game.pkg&quot;, { name: &quot;Astro Explorer&quot; })
+  .then(function (answer) {
+    // blep's answer from POST /api/install: answer.ok, answer.ids, answer.results
+  });
+
+document.addEventListener(&quot;blep:state&quot;, function (e) {
+  // e.target is the link; e.detail.state is one of the states above;
+  // e.detail.job is the job from blep, e.detail.detail a reason for people.
+});
+
+Blep.enhance(document.getElementById(&quot;results&quot;));   // add buttons in a part of the page
+</code></pre>
+<h2 id="the-install-link">The install link<a class="at" href="#the-install-link" aria-label="Link to this part">#</a></h2>
+<p>Anywhere a link can go (a chat, an email, a note, a QR code):</p>
+<pre><code>http://192.168.1.50:2537/install?url=http%3A%2F%2Fnas.local%2FPS5%2Fgame.pkg
+</code></pre>
+<p>Opening it installs at once and shows the progress. Repeat <code>url=</code> for
+several packages; add <code>name=</code> and <code>icon=</code> for one. It works from every
+browser, <code>https://</code> pages included, because it is a plain link. Chat apps
+that fetch link previews do not run the page's script, so a preview never
+installs anything.</p>
+<h2 id="iphone-and-ipad">iPhone and iPad<a class="at" href="#iphone-and-ipad" aria-label="Link to this part">#</a></h2>
+<p>A Shortcut puts <strong>Install on PS5</strong> in the share sheet of every app, so a
+link in Safari, Messages or Mail is two taps away. Make it once in the
+Shortcuts app:</p>
+<ol>
+<li>New shortcut, named <em>Install on PS5</em>. In its details, turn on <strong>Show in
+Share Sheet</strong> and set it to receive <strong>URLs</strong>.</li>
+<li><strong>Get Contents of URL</strong>: <code>http://192.168.1.50:2537/api/install</code>, method
+<strong>POST</strong>, request body <strong>JSON</strong>, with the fields <code>url</code> = <em>Shortcut Input</em>
+and <code>notify</code> = <strong>true</strong> (Boolean).</li>
+<li><strong>Get Dictionary Value</strong> for <code>error</code> in <em>Contents of URL</em>.</li>
+<li><strong>If</strong> <em>Dictionary Value</em> <strong>has any value</strong>: <strong>Show Notification</strong> with
+<em>Dictionary Value</em>. <strong>Otherwise</strong>: <strong>Show Notification</strong> &quot;Sent to PS5&quot;.</li>
+</ol>
+<p>The phone shows &quot;Sent to PS5&quot; or the reason, and the TV shows the
+console's own download notification; with <code>notify</code> set, a refused link is
+also explained on the TV. The first run asks for permission to find devices
+on your local network; allow it.</p>
+<h2 id="android">Android<a class="at" href="#android" aria-label="Link to this part">#</a></h2>
+<p>Android cannot add a share-sheet action without installing an app, and
+blep's page cannot register as one (that needs <code>https</code>). What works:</p>
+<ul>
+<li>The buttons on your file server's page, in Chrome or any browser.</li>
+<li>The <a href="#the-bookmarklet">bookmarklet</a>: on Android Chrome, type its name in
+the address bar and pick it from the suggestions.</li>
+<li>Copy the link, open blep's page from a home-screen shortcut, paste.</li>
+<li>Apps that turn a share into an HTTP request (for example HTTP Shortcuts)
+can do what the iPhone Shortcut does: POST <code>{&quot;url&quot;: &quot;&lt;shared link&gt;&quot;, &quot;notify&quot;: true}</code> to <code>/api/install</code>.</li>
+</ul>
+<h2 id="apps-scripts-and-servers">Apps, scripts and servers<a class="at" href="#apps-scripts-and-servers" aria-label="Link to this part">#</a></h2>
+<p>Send the link, then follow the job until its state is final (<code>done</code>,
+<code>handed</code>, <code>failed</code>). The answer to the POST already says whether the
+install will start, so you can show refusals at once.</p>
+<pre><code class="language-sh">#!/bin/sh
+# usage: ps5-install URL
+answer=$(curl -s -d &quot;$1&quot; http://192.168.1.50:2537/api/install)
+echo &quot;$answer&quot;
+</code></pre>
+<pre><code class="language-python">import json, time, urllib.request
+
+BLEP = &quot;http://192.168.1.50:2537&quot;
+
+def install(url, name=None):
+    body = json.dumps({&quot;url&quot;: url, &quot;name&quot;: name} if name else {&quot;url&quot;: url}).encode()
+    req = urllib.request.Request(BLEP + &quot;/api/install&quot;, body,
+                                 {&quot;Content-Type&quot;: &quot;application/json&quot;})
+    try:
+        answer = json.load(urllib.request.urlopen(req, timeout=60))
+    except urllib.error.HTTPError as e:          # 400: refused
+        answer = json.load(e)
+    if not answer[&quot;ok&quot;]:
+        raise RuntimeError(f'{answer[&quot;code&quot;]}: {answer[&quot;error&quot;]}')
+    job_id = answer[&quot;ids&quot;][0]
+    while True:
+        try:
+            job = json.load(urllib.request.urlopen(f&quot;{BLEP}/api/jobs/{job_id}&quot;))
+        except urllib.error.HTTPError:           # 404: dropped from the list
+            return &quot;handed&quot;
+        print(job[&quot;state&quot;], job[&quot;done&quot;], &quot;/&quot;, job[&quot;total&quot;])
+        if job[&quot;state&quot;] in (&quot;done&quot;, &quot;handed&quot;, &quot;failed&quot;):
+            return job[&quot;state&quot;]
+        time.sleep(1)
+</code></pre>
+<pre><code class="language-js">// Node 18+ or a browser on an http:// page
+const BLEP = &quot;http://192.168.1.50:2537&quot;;
+
+async function install(url) {
+  const answer = await (await fetch(`${BLEP}/api/install`, {
+    method: &quot;POST&quot;, headers: { &quot;Content-Type&quot;: &quot;application/json&quot; },
+    body: JSON.stringify({ url }),
+  })).json();
+  if (!answer.ok) throw new Error(`${answer.code}: ${answer.error}`);
+  for (;;) {
+    const r = await fetch(`${BLEP}/api/jobs/${answer.ids[0]}`);
+    if (r.status === 404) return &quot;handed&quot;;
+    const job = await r.json();
+    if ([&quot;done&quot;, &quot;handed&quot;, &quot;failed&quot;].includes(job.state)) return job.state;
+    await new Promise((ok) =&gt; setTimeout(ok, 1000));
+  }
+}
+</code></pre>
+<ul>
+<li>Check <code>GET /api</code> with a short timeout first to tell &quot;blep is not
+running&quot; apart from other problems.</li>
+<li>On iOS, an app needs the local network permission
+(<code>NSLocalNetworkUsageDescription</code>) and, for plain <code>http</code>, an App Transport
+Security exception for local networking (<code>NSAllowsLocalNetworking</code>).</li>
+<li>Do not resend a request whose answer was lost; ask <code>GET /api/jobs</code>
+instead. Resending the same link while it is in progress is harmless,
+though: blep answers with the job that already has it.</li>
+</ul>
+<h2 id="the-bookmarklet">The bookmarklet<a class="at" href="#the-bookmarklet" aria-label="Link to this part">#</a></h2>
+<p>blep's own page (<strong>Send from other devices</strong>) offers a bookmarklet with the
+console's address built in. Drag it to the bookmarks bar; on any page with
+.pkg links (a directory listing, a forum post), click it, and the page gets
+the same buttons as above. Where the page's security policy forbids loading
+the script, it adds plain <strong>Install on PS5 ↗</strong> links instead, which open
+blep's install page.</p>
+<h2 id="the-ps5s-own-browser">The PS5's own browser<a class="at" href="#the-ps5s-own-browser" aria-label="Link to this part">#</a></h2>
+<p>Pages with blep's buttons work in the console's browser too: the buttons
+call blep on the same console, and the system notification appears at once.
+The script is written for that browser's older WebKit. On the console,
+<code>data-console=&quot;127.0.0.1:2537&quot;</code> also works, whatever the console's network
+address.</p>
+<p>That browser is old: on firmware 4.03 it is WebKit of the Safari 13 era, so
+modern syntax such as <code>?.</code> and <code>??</code> stops a page's script entirely. A page
+made for the console should be plain ES5, with large buttons for the
+controller.</p>
+<p><strong>Your packages on the TV.</strong> blep has a page for this: give it the address of
+your file server's folder and add its tile to the Media tab
+(<a href="library.html">LIBRARY.md</a>). The rest of this section is for a page of your own.</p>
+<p><strong>A tile on the home screen.</strong> <a href="https://github.com/kemalsanli/ps5-shortcut-payload-creator">ps5-shortcut-payload-creator</a>
+builds a small payload that adds a tile to the Media tab; the tile opens a
+URL in the console's browser. Point it at a page that lists your packages
+with blep's buttons and the console gets its own &quot;store&quot; for your NAS:</p>
+<pre><code class="language-sh">make URL='http://nas.local/?view=ps5' TITLE_NAME=Files TITLE_ID=FILE00001 ICON=files.png
+make send PS5_HOST=192.168.1.50
+</code></pre>
+<p>Such a page takes about 200 lines: it
+reads the folder as JSON, shows folders and <code>.pkg</code> files only, gives each
+package a <code>&lt;button data-blep-url&gt;</code> labelled <strong>Install</strong>, and loads
+<code>http://127.0.0.1:2537/blep.js</code>. When blep is not running it says so and
+asks to start it from the payload launcher.</p>
+<p>blep's own page needs no such payload: <strong>Add blep to Media</strong> on it adds a
+tile that opens it. On the TV it shows a QR code that takes you to the same
+page on your phone.</p>
+<h3 id="hosts-and-stores">Hosts and stores<a class="at" href="#hosts-and-stores" aria-label="Link to this part">#</a></h3>
+<p>A page that runs in the console's browser (a jailbreak host, a homebrew
+store, a game list) finds blep at <code>http://127.0.0.1:2537</code> on every console,
+the way such pages send payloads to elfldr on port 9021. What the page may
+call depends on how it is served (measured on firmware 4.03, see
+<a href="api.html#browsers-cors-and-trust">API.md</a>):</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>The page is on</th>
+<th>Install with</th>
+<th>It learns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>http://</code></td>
+<td><code>fetch</code> to <a href="api.html#install-post-apiinstall"><code>POST /api/install</code></a>, or <code>GET /?uri=</code></td>
+<td>The whole answer: job ids or the refusal's code, then the progress from <code>/api/jobs/&lt;id&gt;</code></td>
+</tr>
+<tr>
+<td><code>https://</code> (GitHub Pages and the like)</td>
+<td>An image: <a href="api.html#install-from-a-url"><code>GET /api/install?as=image</code></a></td>
+<td>Taken or not; the console then shows the download, or the refusal on the TV</td>
+</tr>
+<tr>
+<td>either</td>
+<td>Opening <code>http://127.0.0.1:2537/install?url=…</code></td>
+<td>Nothing: blep's page installs and shows the progress</td>
+</tr>
+</tbody>
+</table></div>
+<p>A page that already sends payloads with
+<code>fetch(&quot;http://127.0.0.1:9021/?uri=&quot; + encodeURIComponent(link))</code> installs a
+package with the same call on port 2537. Encode the link: one sent as it is
+works too, unless it has an <code>&amp;</code> of its own (a signed link's query).</p>
+<p>These two functions work from both (ES5, for the console's older WebKit):</p>
+<pre><code class="language-js">/* done(true) when blep runs on this console. */
+function blepRunning(done) {
+  var img = new Image();
+  img.onload = function () { done(true); };
+  img.onerror = function () { done(false); };
+  img.src = &quot;http://127.0.0.1:2537/favicon.svg?t=&quot; + new Date().getTime();
+}
+
+/* done(true) when blep took the link and the download is starting;
+   done(false) when it refused it (the TV says why) or is not running. */
+function blepInstall(url, name, done) {
+  var img = new Image();
+  img.onload = function () { done(true); };
+  img.onerror = function () { done(false); };
+  img.src = &quot;http://127.0.0.1:2537/api/install?as=image&amp;url=&quot; + encodeURIComponent(url) +
+    (name ? &quot;&amp;name=&quot; + encodeURIComponent(name) : &quot;&quot;) + &quot;&amp;t=&quot; + new Date().getTime();
+}
+</code></pre>
+<p>The answer comes after blep's <a href="#what-makes-a-link-installable">check</a>,
+usually within a second or two. Call <code>blepRunning</code> first to tell a refusal
+from a console without blep. A page with <code>.pkg</code> links can use <code>blep.js</code>
+instead: on <code>https://</code>, from <a href="#host-a-copy">your own server</a> with
+<code>data-console=&quot;127.0.0.1:2537&quot;</code>; its buttons install through an image by
+themselves.</p>
+<h2 id="what-makes-a-link-installable">What makes a link installable<a class="at" href="#what-makes-a-link-installable" aria-label="Link to this part">#</a></h2>
+<ul>
+<li>The console must reach it: use your NAS's LAN address or name, not
+<code>localhost</code>, and not an address only your computer can reach.</li>
+<li>No login or cookies: the console cannot sign in. Use a share link or a
+token in the URL; links with a query are handled.</li>
+<li>The server must answer <code>Range</code> requests (all common servers do).</li>
+<li>It must be the file, not a page that leads to it.</li>
+</ul>
+<h2 id="troubleshooting">Troubleshooting<a class="at" href="#troubleshooting" aria-label="Link to this part">#</a></h2>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>You see</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Can't reach PS5</td>
+<td>blep is not running, or the console is on another network</td>
+<td>Start blep (add it to the payload launcher's autoload); check the address</td>
+</tr>
+<tr>
+<td>Install via blep ↗ on the button</td>
+<td>An <code>https://</code> page cannot call <code>http://</code>, and this browser blocks the image fallback too (or blep is not running)</td>
+<td>Use a <a href="#on-https">reverse proxy</a>, or tap it to open blep's page</td>
+</tr>
+<tr>
+<td>Link answered 403 / 401</td>
+<td>The link needs a login</td>
+<td>Use a public share link or a token in the URL</td>
+</tr>
+<tr>
+<td>Not a package</td>
+<td>The link leads to a web page</td>
+<td>Link the file itself</td>
+</tr>
+<tr>
+<td>PS5 can't reach the link</td>
+<td>The console cannot connect to that server</td>
+<td>Use an address the console can reach</td>
+</tr>
+<tr>
+<td>Not enough space</td>
+<td>The tooltip says how much</td>
+<td>Free space on the console</td>
+</tr>
+<tr>
+<td>Sent to PS5 ✓, then nothing</td>
+<td>blep lost sight of the job</td>
+<td>Follow it under Downloads on the PS5</td>
+</tr>
+</tbody>
+</table></div>
+<p class="source">This page as <a href="integration.md">text</a>, or <a href="https://github.com/kemalsanli/blep/blob/main/docs/INTEGRATION.md">on GitHub</a>, where you can suggest a change.</p>
+</main></div>
+<footer><p>blep is free software (GPL, version 3 or later); the standard is for everybody. Not made or endorsed by Sony. PlayStation and PS5 are trademarks of Sony Interactive Entertainment. Install only what you have a right to: homebrew, and copies of what you own.</p></footer>
+</body>
+</html>

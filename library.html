@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Your file server on the TV · blep</title>
+<meta name="description" content="Your file server as a shelf on the TV, and the list as JSON">
+<link rel="icon" href="blep.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="alternate" type="text/markdown" href="library.md">
+</head>
+<body>
+<a class="skip" href="#content">To the text</a>
+<header class="top"><nav aria-label="Pages"><a class="home" href="./"><img src="blep.svg" alt="">blep</a><a href="standard.html">Standard</a><a href="integration.html">Integrate</a><a href="library.html" aria-current=page>File server</a><a href="api.html">API</a><a href="https://github.com/kemalsanli/blep">GitHub</a></nav></header>
+<div class="page"><aside class="toc"><div><nav aria-label="On this page"><a href="#set-it-up">Set it up</a><a href="#make-a-folder-readable">Make a folder readable</a><a href="#pictures-and-names">Pictures and names</a><a href="#the-list-as-json">The list as JSON</a><a href="#what-blep-reads">What blep reads</a><a href="#when-it-does-not-work">When it does not work</a></nav></div></aside>
+<main id="content">
+<h1 id="your-file-server-on-the-tv">Your file server on the TV</h1>
+<p>Are your packages on a NAS or on a computer at home? Give blep the address of
+the folder and it becomes a shelf: folders, pictures, names, sizes, a search,
+and an <strong>Install</strong> button for each package that shows the progress in place.
+It opens in any browser at <code>http://&lt;console&gt;:2537/library</code>, and on the TV from
+a tile in the Media tab.</p>
+<p>blep comes without any address, suggests none, and looks nowhere but at the
+one you give it.</p>
+<ul>
+<li><a href="#set-it-up">Set it up</a></li>
+<li><a href="#make-a-folder-readable">Make a folder readable</a>: Caddy, nginx, Apache, IIS, a NAS</li>
+<li><a href="#pictures-and-names">Pictures and names</a></li>
+<li><a href="#the-list-as-json">The list as JSON</a>, for a server of your own</li>
+<li><a href="#what-blep-reads">What blep reads</a></li>
+<li><a href="#when-it-does-not-work">When it does not work</a></li>
+</ul>
+<h2 id="set-it-up">Set it up<a class="at" href="#set-it-up" aria-label="Link to this part">#</a></h2>
+<ol>
+<li>Open the folder in a browser on your phone or computer. You should see a
+list of your files. If not, see <a href="#make-a-folder-readable">below</a>.</li>
+<li>On blep's page (<code>http://&lt;console&gt;:2537</code>) open <strong>Your file server</strong>, paste
+that address and tap <strong>Save</strong>. blep asks the server for its list and says
+how many packages and folders it found.</li>
+<li><strong>Add it to Media</strong>, if you want it on the TV: the tile has the name you
+gave the server.</li>
+</ol>
+<p>The address must work from the console, so use the server's name or address on
+your network, not <code>localhost</code>. <code>http://</code> and <code>https://</code> both work.</p>
+<p>blep keeps one address: another one replaces it, and <strong>Remove</strong> forgets it.</p>
+<h2 id="make-a-folder-readable">Make a folder readable<a class="at" href="#make-a-folder-readable" aria-label="Link to this part">#</a></h2>
+<p>Any web server that lists a folder's files will do, as long as</p>
+<ul>
+<li>it asks for no password: the console's downloader cannot sign in, and</li>
+<li>it answers <code>Range</code> requests: the console reads a package in parts. Every
+server below does.</li>
+</ul>
+<p>Everyone on your network can then read the folder. Do not open it to the
+internet.</p>
+<h3 id="caddy">Caddy<a class="at" href="#caddy" aria-label="Link to this part">#</a></h3>
+<p>One program without an installer, for Windows, macOS, Linux and most NAS
+systems. This is the shortest way from a folder to a list:</p>
+<pre><code class="language-sh">caddy file-server --browse --root /srv/games --listen :8080
+</code></pre>
+<p>The address is then <code>http://&lt;that computer&gt;:8080/</code>. In a Caddyfile:</p>
+<pre><code class="language-caddy">http://nas.local {
+	root * /srv/games
+	file_server browse
+}
+</code></pre>
+<h3 id="nginx">nginx<a class="at" href="#nginx" aria-label="Link to this part">#</a></h3>
+<pre><code class="language-nginx">location /games/ {
+	alias /srv/games/;
+	autoindex on;
+	autoindex_exact_size on;
+	charset utf-8;
+}
+</code></pre>
+<p><code>autoindex_format json;</code> works too, but then browsers show the JSON.</p>
+<h3 id="apache">Apache<a class="at" href="#apache" aria-label="Link to this part">#</a></h3>
+<pre><code class="language-apache">Alias /games /srv/games
+&lt;Directory /srv/games&gt;
+	Options +Indexes
+	IndexOptions FancyIndexing NameWidth=* Charset=UTF-8
+	Require all granted
+&lt;/Directory&gt;
+</code></pre>
+<h3 id="iis">IIS<a class="at" href="#iis" aria-label="Link to this part">#</a></h3>
+<p>Turn on <strong>Directory Browsing</strong> for the folder, and add a MIME type for <code>.pkg</code>
+(<code>application/octet-stream</code>): IIS answers 404 for file types that it does not
+know.</p>
+<h3 id="a-nas">A NAS<a class="at" href="#a-nas" aria-label="Link to this part">#</a></h3>
+<p>A share (SMB, NFS, AFP) is not enough: blep speaks HTTP. Nearly every NAS runs
+containers, and Caddy in one is enough. The folder is mounted read-only:</p>
+<pre><code class="language-sh">docker run -d --name games --restart unless-stopped -p 8080:80 \
+  -v /volume1/games:/srv:ro caddy caddy file-server --browse --root /srv --listen :80
+</code></pre>
+<p>If the NAS has a web server of its own, its folder listing must be turned on.</p>
+<h3 id="python">Python<a class="at" href="#python" aria-label="Link to this part">#</a></h3>
+<p><code>python3 -m http.server</code> lists a folder, and is good for a first look. It does
+not answer <code>Range</code> requests, so do not install from it.</p>
+<h2 id="pictures-and-names">Pictures and names<a class="at" href="#pictures-and-names" aria-label="Link to this part">#</a></h2>
+<p>You need to do nothing: a package has its own name and picture inside, and
+blep reads both when its card comes into view (some 60 KB and the picture),
+one package at a time.</p>
+<p>A picture of your own goes next to the package, under the same name:</p>
+<pre><code>Astro Explorer.pkg
+Astro Explorer.png        or .jpg, .jpeg, .webp
+</code></pre>
+<p>It is used instead of the one inside, and shows at once. The console's
+Downloads list shows it as well.</p>
+<h2 id="the-list-as-json">The list as JSON<a class="at" href="#the-list-as-json" aria-label="Link to this part">#</a></h2>
+<p>A server that makes its own answer can give blep a list as JSON: a file
+manager, a download tool, or a file that you write by hand. It is an array of
+entries, or an object with the array in <code>entries</code>:</p>
+<pre><code class="language-json">{
+  &quot;entries&quot;: [
+    { &quot;name&quot;: &quot;Astro Explorer.pkg&quot;, &quot;size&quot;: 1073741824 },
+    { &quot;name&quot;: &quot;sp.pkg&quot;, &quot;url&quot;: &quot;/files/42/download&quot;, &quot;title&quot;: &quot;Space Puzzle&quot;, &quot;icon&quot;: &quot;covers/sp.webp&quot; },
+    { &quot;name&quot;: &quot;PS4&quot;, &quot;dir&quot;: true },
+    { &quot;url&quot;: &quot;homebrew.json&quot;, &quot;title&quot;: &quot;Homebrew&quot;, &quot;dir&quot;: true }
+  ]
+}
+</code></pre>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>The file's name, as it is, not encoded. Without <code>url</code> it is also its address, next to the list. A picture with the same name but for its ending is its cover.</td>
+</tr>
+<tr>
+<td><code>url</code></td>
+<td>Its address: absolute, or relative to the list.</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td>The name to show. Without it, blep shows the one inside the package.</td>
+</tr>
+<tr>
+<td><code>icon</code></td>
+<td>A picture's address, absolute or relative (PNG, JPEG or WebP; square looks best).</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td>In bytes.</td>
+</tr>
+<tr>
+<td><code>dir</code></td>
+<td><code>true</code>: a folder.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every entry needs a <code>name</code> or a <code>url</code>; the rest is optional. It is a package
+when its <code>name</code> or the path of its <code>url</code> ends in <code>.pkg</code>; other files are left
+out. Fields that blep does not know are ignored, so you can add your own, and an
+answer that your server already gives may be enough as it is:</p>
+<ul>
+<li><code>entries</code> can also be called <code>files</code> or <code>items</code>, <code>url</code> also <code>href</code>, <code>icon</code>
+also <code>cover</code>;</li>
+<li>instead of <code>&quot;dir&quot;: true</code>, <code>&quot;is_dir&quot;: true</code> or <code>&quot;type&quot;: &quot;directory&quot;</code> (or
+<code>folder</code>, <code>dir</code>);</li>
+<li><code>size</code> can be a text such as <code>&quot;1.5 GB&quot;</code>;</li>
+<li><code>base</code>, when it starts with <code>name</code>, is the whole name (<code>serve</code> answers so).</li>
+</ul>
+<p>What Caddy, nginx (<code>autoindex_format json</code>) and <code>serve</code> answer is understood.</p>
+<p><strong>A folder's address</strong> ends in <code>/</code>, or in <code>.json</code> for a list in a file. It is
+directly below the folder of the list it is in. blep adds the missing <code>/</code> to
+the name of a folder.</p>
+<p><strong>One address for people and for blep.</strong> blep asks with
+<code>Accept: application/json, */*;q=0.5</code>. A server can answer this with JSON and
+give browsers its page, both at the same address.</p>
+<p><strong>By hand.</strong> Put a <code>blep.json</code> into the folder and give blep its address
+(<code>http://nas.local/games/blep.json</code>). That works on every web server, one that
+does not list folders included.</p>
+<h2 id="what-blep-reads">What blep reads<a class="at" href="#what-blep-reads" aria-label="Link to this part">#</a></h2>
+<ul>
+<li>From a page (HTML), only its links: those that end in <code>.pkg</code>, pictures, and
+folders directly below. Links up, for sorting, and to anywhere else are left
+out.</li>
+<li>Only entries on the same host as the address you gave; another port of it is
+fine. A list cannot send the console to another server, and neither can a
+redirect.</li>
+<li>Up to 5000 entries (pictures count), 4 MiB, and 1 MiB of names and addresses
+per folder. If a folder has more, the page says so; put some of it into
+folders of its own.</li>
+<li>A redirect of a folder is followed when it stays in that folder. When the
+address that you save redirects on the same host, blep keeps the one it leads
+to. When it leads to another host, blep names that host; enter it instead.</li>
+<li>blep asks when you open a folder, and never on its own. It stores the
+address and the name, nothing of the list.</li>
+</ul>
+<p>Other websites cannot read the list through blep. Everyone on your network can
+open <code>/library</code>, as they can open the file server itself.</p>
+<h2 id="when-it-does-not-work">When it does not work<a class="at" href="#when-it-does-not-work" aria-label="Link to this part">#</a></h2>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>blep says</th>
+<th>Do this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>blep reads http:// and https:// file servers only</td>
+<td>A share's address (<code>smb://</code>, <code>\\nas\games</code>) does not work; <a href="#a-nas">make the folder readable over HTTP</a></td>
+</tr>
+<tr>
+<td>the file server cannot be reached</td>
+<td>Use an address that works from the console, not <code>localhost</code>; is the server on?</td>
+</tr>
+<tr>
+<td>the file server does not show its folders (HTTP 403)</td>
+<td>Turn the listing on (<code>autoindex on</code>, <code>Options +Indexes</code>, <code>browse</code>) or write a <a href="#the-list-as-json"><code>blep.json</code></a></td>
+</tr>
+<tr>
+<td>the file server asks for a password</td>
+<td>Take the password off for this folder, or for the console's address</td>
+</tr>
+<tr>
+<td>Saved, but there are no packages or folders in its list</td>
+<td>The page makes its list with a script, or shows something else; write a <code>blep.json</code></td>
+</tr>
+<tr>
+<td>A package is there, but <strong>Install</strong> says no</td>
+<td>See <a href="integration.html#what-makes-a-link-installable">what makes a link installable</a></td>
+</tr>
+</tbody>
+</table></div>
+<p class="source">This page as <a href="library.md">text</a>, or <a href="https://github.com/kemalsanli/blep/blob/main/docs/LIBRARY.md">on GitHub</a>, where you can suggest a change.</p>
+</main></div>
+<footer><p>blep is free software (GPL, version 3 or later); the standard is for everybody. Not made or endorsed by Sony. PlayStation and PS5 are trademarks of Sony Interactive Entertainment. Install only what you have a right to: homebrew, and copies of what you own.</p></footer>
+</body>
+</html>

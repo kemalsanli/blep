@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>The blep standard, version 1</title>
+<meta name="description" content="The agreement: pages, senders, lists and installers that work together">
+<link rel="icon" href="blep.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="alternate" type="text/markdown" href="standard.md">
+</head>
+<body>
+<a class="skip" href="#content">To the text</a>
+<header class="top"><nav aria-label="Pages"><a class="home" href="./"><img src="blep.svg" alt="">blep</a><a href="standard.html" aria-current=page>Standard</a><a href="integration.html">Integrate</a><a href="library.html">File server</a><a href="api.html">API</a><a href="https://github.com/kemalsanli/blep">GitHub</a></nav></header>
+<div class="page"><aside class="toc"><div><nav aria-label="On this page"><a href="#who-does-what">Who does what</a><a href="#principles">Principles</a><a href="#1-pages">1. Pages</a><a href="#2-sending-a-link">2. Sending a link</a><a href="#3-lists">3. Lists</a><a href="#4-installers">4. Installers</a><a href="#check-yourself">Check yourself</a><a href="#trust">Trust</a><a href="#changes">Changes</a></nav></div></aside>
+<main id="content">
+<h1 id="the-blep-standard-version-1">The blep standard, version 1</h1>
+<p><strong>One way to install a package on the console from a link.</strong></p>
+<p>A link to a <code>.pkg</code> file is all it takes to install a package on a jailbroken
+PS5. Getting that link from where it is (a file server, a page, a chat, a
+phone) to the console is the part that everybody has built again: each
+installer with a port and a request of its own, and each file manager,
+download tool and host page with one piece of code per installer, or none.
+So people copy links from one device to the next, or carry USB drives.</p>
+<p>None of this is hard. It was only never agreed on. This page is a proposal for
+that agreement:</p>
+<ul>
+<li><strong>one address</strong> on the console,</li>
+<li><strong>one request</strong> that installs,</li>
+<li><strong>one set of answers</strong> that say what happens and why,</li>
+<li><strong>one mark</strong> for packages on a page, and <strong>one list</strong> for folders.</li>
+</ul>
+<p>What follows it works together, without knowing about each other. A page that
+marks its packages once works with every installer, now and later. An
+installer that follows it has every page, app and file server from its first
+day. And whoever sits in front of the TV picks the ones they like.</p>
+<p>It is plain HTTP, JSON and HTML attributes, short on purpose. Everybody may
+follow it, in any program under any license, without blep's code and without
+asking. What is worth copying may be copied: <a href="https://github.com/kemalsanli/blep/blob/main/web/blep.js"><code>blep.js</code></a> and the
+<a href="list.schema.json">schema of a list</a> are under the MIT license, the
+<a href="https://github.com/kemalsanli/blep/blob/main/examples/installer.py">example of an installer</a> is in the public domain.
+<a href="https://github.com/kemalsanli/blep/blob/main/README.md">blep</a> is the first program that does. Where this text
+leaves a question open, <a href="https://github.com/kemalsanli/blep/issues">ask it</a>: the
+answer goes into the text, not into blep.</p>
+<h2 id="who-does-what">Who does what<a class="at" href="#who-does-what" aria-label="Link to this part">#</a></h2>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>You make</th>
+<th>The least you do</th>
+<th>What you get</th>
+<th>Check it with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A web page with packages on it</td>
+<td><a href="#1-pages">Nothing</a>, if the links end in <code>.pkg</code>; one line for buttons</td>
+<td>Every package gets a button that shows its progress</td>
+<td><code>check_standard.py page</code></td>
+</tr>
+<tr>
+<td>An app, a bot, a download tool, a host page</td>
+<td><a href="#2-sending-a-link">One request</a></td>
+<td>It installs, and you know what happened</td>
+<td></td>
+</tr>
+<tr>
+<td>A file server, a file manager, a NAS</td>
+<td><a href="#3-lists">The folder list</a> that most web servers can make</td>
+<td>Your folders are a shelf on the TV</td>
+<td><code>check_standard.py list</code></td>
+</tr>
+<tr>
+<td>A program that installs, on the console</td>
+<td><a href="#4-installers">Four requests</a></td>
+<td>All of the above work with it</td>
+<td><code>check_standard.py installer</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><em>Must</em>, <em>should</em> and <em>may</em> are meant as in
+<a href="https://www.rfc-editor.org/rfc/rfc2119">RFC 2119</a>. Each rule has a number, so
+that you can talk about it. A <strong>package</strong> is a PS4 or PS5 package file: its first
+four bytes are <code>7F 43 4E 54</code> (<code>\x7fCNT</code>), <code>7F 46 49 48</code> (<code>\x7fFIH</code>) or
+<code>7F 4C 49 48</code> (<code>\x7fLIH</code>). Recipes to copy are in
+<a href="integration.html">INTEGRATION.md</a> and <a href="library.html">LIBRARY.md</a>. Every field that
+blep has is in <a href="api.html">API.md</a> and, for programs, in
+<a href="openapi.json">openapi.json</a>.</p>
+<h2 id="principles">Principles<a class="at" href="#principles" aria-label="Link to this part">#</a></h2>
+<p>When a rule is missing, these decide.</p>
+<ul>
+<li><strong>The link is the whole request.</strong> A link to a <code>.pkg</code> file is enough;
+everything else (name, picture) is optional and found in the package.</li>
+<li><strong>One tap, in place.</strong> A person taps once, stays on their page, and sees
+there what happens.</li>
+<li><strong>The answer says why.</strong> A refusal comes at once, with a reason for people
+and a code for programs.</li>
+<li><strong>No middleman.</strong> The console downloads from the server. There is no
+account, no directory of servers and no service on the internet, and an
+installer comes without any source built in.</li>
+<li><strong>Only add.</strong> What works today works with every later version 1.</li>
+</ul>
+<h2 id="1-pages">1. Pages<a class="at" href="#1-pages" aria-label="Link to this part">#</a></h2>
+<p>A page marks its packages. Any script that knows these marks, such as
+<a href="api.html#the-button-script-get-blepjs"><code>blep.js</code></a>, does the rest.</p>
+<pre><code class="language-html">&lt;a href=&quot;/games/astro.pkg&quot;&gt;Astro Explorer&lt;/a&gt;
+&lt;button data-blep-url=&quot;/files/42/download&quot;&gt;Install&lt;/button&gt;
+</code></pre>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="rule" id="p-1"><strong>P-1</strong></td>
+<td>must</td>
+<td>A link whose path ends in <code>.pkg</code> is a package. It needs no mark; <code>data-blep=&quot;off&quot;</code> on it means that it gets no button.</td>
+</tr>
+<tr>
+<td class="rule" id="p-2"><strong>P-2</strong></td>
+<td>must</td>
+<td>Any other element is a package when it has <code>data-blep-url</code>, with the package's address: absolute, or relative to the page like a link's. On a <code>&lt;button&gt;</code>, that button is used.</td>
+</tr>
+<tr>
+<td class="rule" id="p-3"><strong>P-3</strong></td>
+<td>must</td>
+<td>The address works from the console: not <code>localhost</code>, unless the page itself is on the console, and no login.</td>
+</tr>
+<tr>
+<td class="rule" id="p-4"><strong>P-4</strong></td>
+<td>should</td>
+<td>The page loads a script that makes the buttons: <code>blep.js</code> from the installer (<code>&lt;script src=&quot;http://&lt;console&gt;:2537/blep.js&quot;&gt;</code>). A page on <code>https://</code> cannot load that; it hosts a copy of its own and names the console: <code>&lt;script src=&quot;/blep.js&quot; data-console=&quot;&lt;console&gt;:2537&quot;&gt;</code>.</td>
+</tr>
+<tr>
+<td class="rule" id="p-5"><strong>P-5</strong></td>
+<td>may</td>
+<td><code>data-blep-name</code> and <code>data-blep-icon</code> give a name and a picture. Leave out what you do not know better than the package does.</td>
+</tr>
+<tr>
+<td class="rule" id="p-6"><strong>P-6</strong></td>
+<td>must</td>
+<td>The script says the state in <code>data-blep-state</code> on the button, and in the event <code>blep:state</code> on the marked element with <code>detail.state</code>. It is one of the job's <a href="#states">states</a>, or <code>idle</code>, <code>checking</code> (sent, no answer yet), <code>refused</code>, <code>unreachable</code> (no installer answers), <code>lost</code> (it does not answer any more) or <code>link</code> (the page cannot call the installer; a tap opens its page). A page treats one that it does not know like <code>queued</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="2-sending-a-link">2. Sending a link<a class="at" href="#2-sending-a-link" aria-label="Link to this part">#</a></h2>
+<p>The installer listens on TCP port <strong>2537</strong> of the console (<em>BLEP</em> on a phone's
+keypad), over plain HTTP. In the console's own browser its address is
+<code>http://127.0.0.1:2537</code>.</p>
+<ol>
+<li>
+<p><strong>Is it there?</strong> <code>GET /api</code> answers</p>
+<pre><code class="language-json">{ &quot;name&quot;: &quot;blep&quot;, &quot;version&quot;: &quot;0.12.0&quot;, &quot;api&quot;: 1, &quot;features&quot;: [&quot;job&quot;, &quot;error-codes&quot;] }
+</code></pre>
+</li>
+<li>
+<p><strong>Send.</strong> <code>POST /api/install</code>, with <code>Content-Type: application/json</code> and a
+<code>Content-Length</code> (not in chunks, as .NET's <code>PostAsJsonAsync</code> sends it):</p>
+<pre><code class="language-json">{ &quot;url&quot;: &quot;http://nas.local/games/astro.pkg&quot; }
+</code></pre>
+<p>The answer comes once the link has been looked at. Taken (200) or refused
+(400):</p>
+<pre><code class="language-json">{ &quot;ok&quot;: true, &quot;ids&quot;: [7] }
+</code></pre>
+<pre><code class="language-json">{ &quot;ok&quot;: false, &quot;error&quot;: &quot;the server answered HTTP 404&quot;, &quot;code&quot;: &quot;http_status&quot;, &quot;status&quot;: 404 }
+</code></pre>
+<p>Everything else than 200 with <code>&quot;ok&quot;: true</code> is a refusal. One without a <code>code</code>
+counts as <code>bad_request</code>.</p>
+</li>
+<li>
+<p><strong>Follow.</strong> <code>GET /api/jobs/7</code>, about once a second, until <code>state</code> is <code>done</code>,
+<code>handed</code> or <code>failed</code>:</p>
+<pre><code class="language-json">{ &quot;id&quot;: 7, &quot;name&quot;: &quot;Astro Explorer&quot;, &quot;url&quot;: &quot;http://nas.local/games/astro.pkg&quot;,
+  &quot;state&quot;: &quot;downloading&quot;, &quot;done&quot;: 307000000, &quot;total&quot;: 1073741824,
+  &quot;error&quot;: null, &quot;message&quot;: &quot;&quot; }
+</code></pre>
+<p><code>done</code> and <code>total</code> are bytes; <code>total</code> is 0 while it is not known. <code>message</code> is
+for people and may be empty. <code>error</code> is the console's own error number as a
+text, or <code>null</code>. Two more fields may be there: <code>&quot;paused&quot;: true</code> while the
+download is paused on the console, and <code>&quot;cancelled&quot;: true</code> on a job that
+<code>failed</code> because the user cancelled it.</p>
+</li>
+</ol>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="rule" id="s-1"><strong>S-1</strong></td>
+<td>must</td>
+<td>Send the address of the file itself, which the console can reach without a login and which answers <code>Range</code> requests. Send it encoded, as a browser does (<code>%20</code>, <code>%C3%A9</code>): then a job's <code>url</code> is the same text.</td>
+</tr>
+<tr>
+<td class="rule" id="s-2"><strong>S-2</strong></td>
+<td>must</td>
+<td>Look for a name in <code>features</code>, never compare version numbers.</td>
+</tr>
+<tr>
+<td class="rule" id="s-3"><strong>S-3</strong></td>
+<td>must</td>
+<td>When an answer was lost, ask <code>GET /api/jobs</code> whether the link is there before you send it again.</td>
+</tr>
+<tr>
+<td class="rule" id="s-4"><strong>S-4</strong></td>
+<td>must</td>
+<td>Ignore fields that you do not know. Treat a <code>code</code> that you do not know like <code>bad_request</code>, and a <code>state</code> like <code>queued</code>.</td>
+</tr>
+<tr>
+<td class="rule" id="s-5"><strong>S-5</strong></td>
+<td>must</td>
+<td>A 404 for a job that you had is an end that you did not see: say so, as for <code>handed</code>, and do not call it installed or failed. Numbers can start again when the installer does, so compare the job's <code>url</code> as well before you believe a number that you kept.</td>
+</tr>
+<tr>
+<td class="rule" id="s-6"><strong>S-6</strong></td>
+<td>should</td>
+<td>Add <code>name</code> and <code>icon</code> (a picture's address) only when you have better ones than the package.</td>
+</tr>
+<tr>
+<td class="rule" id="s-7"><strong>S-7</strong></td>
+<td>should</td>
+<td>Show the reason when a link is refused: <code>error</code> is written for people.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Where only a link can go (a chat, a QR code, a page on <code>https://</code>), use
+<code>http://&lt;console&gt;:2537/install?url=&lt;encoded link&gt;</code>. Opening it installs. An
+installer has it when <code>features</code> says <code>install-page</code>.</p>
+<h2 id="3-lists">3. Lists<a class="at" href="#3-lists" aria-label="Link to this part">#</a></h2>
+<p>A file server takes part when a folder's address answers with a list of what
+is in it. Most web servers can; some need it turned on.</p>
+<ul>
+<li>
+<p>As <strong>HTML</strong>: the page that web servers make for a folder, with a link for
+each file and folder. Nothing has to be added.</p>
+</li>
+<li>
+<p>As <strong>JSON</strong>: an array of entries, or an object with the array in <code>entries</code>
+(<a href="list.schema.json">schema</a>):</p>
+<pre><code class="language-json">{ &quot;entries&quot;: [
+    { &quot;name&quot;: &quot;Astro Explorer.pkg&quot;, &quot;size&quot;: 1073741824, &quot;icon&quot;: &quot;astro.png&quot; },
+    { &quot;name&quot;: &quot;PS4&quot;, &quot;dir&quot;: true } ] }
+</code></pre>
+</li>
+</ul>
+<p>A server:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="rule" id="l-1"><strong>L-1</strong></td>
+<td>must</td>
+<td>The list and the packages can be read without a login.</td>
+</tr>
+<tr>
+<td class="rule" id="l-2"><strong>L-2</strong></td>
+<td>must</td>
+<td>Every entry has a <code>name</code> or a <code>url</code> (relative to the list, or absolute); one of them ends in <code>.pkg</code> for a package. A <code>name</code> is the file's name as it is, not encoded. <code>title</code>, <code>icon</code> (an address like <code>url</code>), <code>size</code> (bytes) and <code>dir</code> (<code>true</code> for a folder) are optional, and right when they are there.</td>
+</tr>
+<tr>
+<td class="rule" id="l-3"><strong>L-3</strong></td>
+<td>must</td>
+<td>The address of a list, and so of every folder, ends in <code>/</code> or in <code>.json</code>, and has no <code>?</code>. A folder's <code>name</code> in the JSON may leave out the <code>/</code>.</td>
+</tr>
+<tr>
+<td class="rule" id="l-4"><strong>L-4</strong></td>
+<td>should</td>
+<td>Folders are directly below the list they are in, on the same host and port: <code>ps4/</code> or <code>ps4.json</code>, not <code>ps4/index.json</code>. Packages and pictures are on the same host. Readers leave out the others.</td>
+</tr>
+<tr>
+<td class="rule" id="l-5"><strong>L-5</strong></td>
+<td>must</td>
+<td>The packages answer <code>Range</code> requests: the console reads them in parts.</td>
+</tr>
+<tr>
+<td class="rule" id="l-6"><strong>L-6</strong></td>
+<td>should</td>
+<td>A request whose <code>Accept</code> prefers <code>application/json</code> gets JSON; browsers may get a page at the same address.</td>
+</tr>
+<tr>
+<td class="rule" id="l-7"><strong>L-7</strong></td>
+<td>should</td>
+<td>A picture next to a package has the same name: <code>astro.pkg</code>, <code>astro.png</code>.</td>
+</tr>
+<tr>
+<td class="rule" id="l-11"><strong>L-11</strong></td>
+<td>should</td>
+<td>An address where nothing is gives 404, not a page. When a paused download goes on, the console asks for <code>&lt;content id&gt;.crc</code> next to the package, and with something else in it the install fails.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A reader of lists:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="rule" id="l-8"><strong>L-8</strong></td>
+<td>must</td>
+<td>Use only what L-4 allows, so that a list cannot send a console anywhere else.</td>
+</tr>
+<tr>
+<td class="rule" id="l-9"><strong>L-9</strong></td>
+<td>must</td>
+<td>An entry without <code>url</code> is next to the list: encode its <code>name</code> for the address, and add the <code>/</code> to a folder's. Ignore fields that you do not know, and leave out an entry that you cannot use instead of refusing the list.</td>
+</tr>
+<tr>
+<td class="rule" id="l-10"><strong>L-10</strong></td>
+<td>must</td>
+<td>Come without a server's address built in.</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="library.html#the-list-as-json">LIBRARY.md</a> has the details, the other names that
+common servers use for these fields, and how to set up Caddy, nginx, Apache,
+IIS and a NAS.</p>
+<h2 id="4-installers">4. Installers<a class="at" href="#4-installers" aria-label="Link to this part">#</a></h2>
+<p>Another program can do blep's part: on another console, or with other
+features. Do you have one with an API of its own? Keep it, and answer these
+four requests on port 2537 next to it: <code>GET /api</code>, <code>POST /api/install</code>,
+<code>GET /api/jobs</code> and <code>GET /api/jobs/&lt;id&gt;</code>. <a href="https://github.com/kemalsanli/blep/blob/main/examples/installer.py"><code>examples/installer.py</code></a>
+is a complete one in one short file, to read and to start from.</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="rule" id="i-1"><strong>I-1</strong></td>
+<td>must</td>
+<td>Listen on TCP port 2537 of the console, over plain HTTP. When another program has the port, say so and leave it alone.</td>
+</tr>
+<tr>
+<td class="rule" id="i-2"><strong>I-2</strong></td>
+<td>must</td>
+<td><code>GET /api</code> answers with your program's <code>name</code> and <code>version</code>, <code>&quot;api&quot;: 1</code>, and <a href="#features"><code>features</code></a>: a list of names, with only what is really there.</td>
+</tr>
+<tr>
+<td class="rule" id="i-3"><strong>I-3</strong></td>
+<td>must</td>
+<td>Send <code>Access-Control-Allow-Origin: *</code> with every answer below, refusals and the one to <code>OPTIONS</code> included, and answer <code>OPTIONS</code> (any 2xx) with <code>Access-Control-Allow-Headers: Content-Type</code> as well. Otherwise buttons on other pages do not work.</td>
+</tr>
+<tr>
+<td class="rule" id="i-4"><strong>I-4</strong></td>
+<td>must</td>
+<td><code>POST /api/install</code> takes a JSON object with <code>url</code>, and optionally <code>name</code> and <code>icon</code>. A link that is taken gives 200 with <code>&quot;ok&quot;: true</code> and its job's number, a whole number from 1, in the list <code>ids</code>.</td>
+</tr>
+<tr>
+<td class="rule" id="i-5"><strong>I-5</strong></td>
+<td>must</td>
+<td>A link that is refused gives 400 with <code>&quot;ok&quot;: false</code>, a reason for people in <code>error</code>, and a <a href="#codes"><code>code</code></a>. Another 4xx, with the same three, is only for a request that is wrong as such (too large, the wrong method).</td>
+</tr>
+<tr>
+<td class="rule" id="i-6"><strong>I-6</strong></td>
+<td>must</td>
+<td>Look at the link before the answer: the server answers, the file is a package, and it fits.</td>
+</tr>
+<tr>
+<td class="rule" id="i-7"><strong>I-7</strong></td>
+<td>must</td>
+<td><code>GET /api/jobs/&lt;id&gt;</code> gives a job as <a href="#2-sending-a-link">above</a>, with one of these <a href="#states">states</a>, until its end and for some time after, so that somebody who asks once a second sees it. When it failed, <code>message</code> or <code>error</code> says why. A job that you do not know gives 404 with <code>&quot;ok&quot;: false</code>, an <code>error</code> and the code <code>not_found</code>.</td>
+</tr>
+<tr>
+<td class="rule" id="i-8"><strong>I-8</strong></td>
+<td>must</td>
+<td><code>GET /api/jobs</code> gives <code>{&quot;jobs&quot;: [...]}</code>, the newest first.</td>
+</tr>
+<tr>
+<td class="rule" id="i-9"><strong>I-9</strong></td>
+<td>must</td>
+<td>Ignore fields that you do not know.</td>
+</tr>
+<tr>
+<td class="rule" id="i-10"><strong>I-10</strong></td>
+<td>must</td>
+<td>A link that is still being installed is the same job when it is sent again.</td>
+</tr>
+<tr>
+<td class="rule" id="i-11"><strong>I-11</strong></td>
+<td>should</td>
+<td>Serve <code>/install?url=</code> (<code>install-page</code>), <code>/blep.js</code> (<code>blep-js</code>), <code>/favicon.svg</code> (<code>favicon</code>) and <code>/api/install?as=image&amp;url=</code> (<code>get-install</code>): links, buttons and pages on <code>https://</code> need them. The last one installs like a link that is sent, and answers with a picture when it took it, or else with an error and the reason on the TV.</td>
+</tr>
+<tr>
+<td class="rule" id="i-12"><strong>I-12</strong></td>
+<td>must</td>
+<td>Come without any source of packages built in.</td>
+</tr>
+<tr>
+<td class="rule" id="i-13"><strong>I-13</strong></td>
+<td>may</td>
+<td>Take the other forms that blep takes: several links, plain text, a form. <a href="api.html#install-post-apiinstall">API.md</a> has them.</td>
+</tr>
+<tr>
+<td class="rule" id="i-14"><strong>I-14</strong></td>
+<td>should</td>
+<td>A feature, a code or a state of your own has your program's name in front (<code>myapp-queue</code>), so that one name never means two things.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="features">Features<a class="at" href="#features" aria-label="Link to this part">#</a></h3>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>It has</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>job</code></td>
+<td><code>GET /api/jobs/&lt;id&gt;</code>. Everything that follows version 1 has it</td>
+</tr>
+<tr>
+<td><code>error-codes</code></td>
+<td>A <code>code</code> in refusals. Everything that follows version 1 has it</td>
+</tr>
+<tr>
+<td><code>install-page</code></td>
+<td><code>GET /install?url=</code>, a page that installs the link and shows how it goes</td>
+</tr>
+<tr>
+<td><code>blep-js</code></td>
+<td><code>GET /blep.js</code>, the script that makes buttons</td>
+</tr>
+<tr>
+<td><code>get-install</code></td>
+<td><code>GET /api/install?as=image&amp;url=</code>, which installs the link and answers with a picture</td>
+</tr>
+<tr>
+<td><code>favicon</code></td>
+<td><code>GET /favicon.svg</code>: a page that can load it as a picture knows that an installer runs</td>
+</tr>
+</tbody>
+</table></div>
+<p>blep has <a href="api.html#is-blep-running-get-api">more</a>. Those names are taken: use one
+only for the same thing.</p>
+<h3 id="states">States<a class="at" href="#states" aria-label="Link to this part">#</a></h3>
+<div class="wide"><table>
+<thead>
+<tr>
+<th><code>state</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>queued</code></td>
+<td>Taken, and not started yet</td>
+</tr>
+<tr>
+<td><code>starting</code></td>
+<td>Started, and nothing to report yet</td>
+</tr>
+<tr>
+<td><code>downloading</code></td>
+<td><code>done</code> of <code>total</code> bytes are there</td>
+</tr>
+<tr>
+<td><code>installing</code></td>
+<td>Downloaded; the console is installing it</td>
+</tr>
+<tr>
+<td><code>done</code></td>
+<td>Installed. The end</td>
+</tr>
+<tr>
+<td><code>handed</code></td>
+<td>The console has it, and the installer cannot say how it went. The end</td>
+</tr>
+<tr>
+<td><code>failed</code></td>
+<td>It did not work. The end</td>
+</tr>
+<tr>
+<td><code>captcha</code>, <code>waiting</code></td>
+<td>Optional: the user must pass a site's check first; the server is busy and will be asked again</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="codes">Codes<a class="at" href="#codes" aria-label="Link to this part">#</a></h3>
+<div class="wide"><table>
+<thead>
+<tr>
+<th><code>code</code></th>
+<th>The link was refused because</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bad_url</code></td>
+<td>it is not an <code>http://</code> or <code>https://</code> link</td>
+</tr>
+<tr>
+<td><code>bad_request</code></td>
+<td>there was no link, an empty one, or the request makes no sense</td>
+</tr>
+<tr>
+<td><code>unreachable</code></td>
+<td>the console could not connect to the server</td>
+</tr>
+<tr>
+<td><code>http_status</code></td>
+<td>the server answered with an error; <code>status</code> is its number</td>
+</tr>
+<tr>
+<td><code>not_package</code></td>
+<td>the file is not a package</td>
+</tr>
+<tr>
+<td><code>no_space</code></td>
+<td>it does not fit; <code>needed</code> and <code>free</code> are bytes</td>
+</tr>
+<tr>
+<td><code>too_many</code></td>
+<td>too many links at once</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>not_found</code> is the one for a job that is not there. The others that blep has are
+in <a href="api.html#install-post-apiinstall">API.md</a>.</p>
+<h2 id="check-yourself">Check yourself<a class="at" href="#check-yourself" aria-label="Link to this part">#</a></h2>
+<p><a href="https://github.com/kemalsanli/blep/blob/main/tools/check_standard.py"><code>tools/check_standard.py</code></a> is one file, needs only
+Python, and names the rule for everything that it finds:</p>
+<pre><code class="language-sh">curl -O https://raw.githubusercontent.com/kemalsanli/blep/main/tools/check_standard.py
+python3 check_standard.py installer http://192.168.1.50:2537
+python3 check_standard.py list http://nas.local/games/
+python3 check_standard.py page http://nas.local/index.html
+</code></pre>
+<p>It installs nothing: an installer gets only links that it has to refuse. Add
+<code>--install &lt;link&gt;</code> to follow a real package to its end, and <code>--json</code> for the
+result as JSON, for example in your own tests. What nobody can see from outside,
+such as how a page treats a state that it does not know, is for you to check.</p>
+<p>It also tells what it did not check, such as the install when there was no link
+to try. Does it say <em>Follows the standard</em>? Then say so where people see it, for
+example: <em>Works with <a href="https://github.com/kemalsanli/blep">blep</a> links (standard,
+version 1).</em></p>
+<h2 id="trust">Trust<a class="at" href="#trust" aria-label="Link to this part">#</a></h2>
+<p>There is no password. Whoever is on the network can send a link, and so can
+every web page that is opened there. That is why</p>
+<ul>
+<li>an installer is for a home network. Never forward port 2537 to the internet;</li>
+<li>an installer shows on the console what it installs, or lets the console show
+it;</li>
+<li>everything that is not about installing a link (settings, the user's file
+server) must not be open to other pages: refuse a request whose <code>Origin</code>,
+<code>Sec-Fetch-Site</code> or <code>Host</code> is not your own page's;</li>
+<li>a link is not a secret here. A page that is open in the house can read
+<code>GET /api/jobs</code>, with every link in it. It can also learn which addresses at
+home answer, as an installer looks at each link and says what it found. The
+buttons need both, so do not install from an address with a password or a
+long-lived key in it.</li>
+</ul>
+<h2 id="changes">Changes<a class="at" href="#changes" aria-label="Link to this part">#</a></h2>
+<p><code>&quot;api&quot;: 1</code> stays while changes only add: a new field, request, code, state or
+feature. That is why everyone must ignore what they do not know. A change that
+would break someone gets a new number, and the old one keeps working next to
+it for as long as it can.</p>
+<p>Something is missing for your page, server or app?
+<a href="https://github.com/kemalsanli/blep/issues">Open an issue</a> that says who needs
+it, and the smallest thing that would do. It becomes part of the standard once
+one program does it and a second one wants it. You do not have to be, or like,
+blep to have a say.</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Version</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 (2026-12-24)</td>
+<td>The first.</td>
+</tr>
+</tbody>
+</table></div>
+<p class="source">This page as <a href="standard.md">text</a>, or <a href="https://github.com/kemalsanli/blep/blob/main/docs/STANDARD.md">on GitHub</a>, where you can suggest a change.</p>
+</main></div>
+<footer><p>blep is free software (GPL, version 3 or later); the standard is for everybody. Not made or endorsed by Sony. PlayStation and PS5 are trademarks of Sony Interactive Entertainment. Install only what you have a right to: homebrew, and copies of what you own.</p></footer>
+</body>
+</html>

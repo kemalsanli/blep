@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>blep API, version 1</title>
+<meta name="description" content="Every request, field and code of blep">
+<link rel="icon" href="blep.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="alternate" type="text/markdown" href="api.md">
+</head>
+<body>
+<a class="skip" href="#content">To the text</a>
+<header class="top"><nav aria-label="Pages"><a class="home" href="./"><img src="blep.svg" alt="">blep</a><a href="standard.html">Standard</a><a href="integration.html">Integrate</a><a href="library.html">File server</a><a href="api.html" aria-current=page>API</a><a href="https://github.com/kemalsanli/blep">GitHub</a></nav></header>
+<div class="page"><aside class="toc"><div><nav aria-label="On this page"><a href="#quick-start">Quick start</a><a href="#the-consoles-address">The console&#x27;s address</a><a href="#is-blep-running-get-api">Is blep running? GET /api</a><a href="#install-post-apiinstall">Install: POST /api/install</a><a href="#install-from-a-url">Install from a URL</a><a href="#refusals-and-error-codes">Refusals and error codes</a><a href="#jobs">Jobs</a><a href="#free-space-get-apispace">Free space: GET /api/space</a><a href="#the-consoles-clock-get-apiclock">The console&#x27;s clock: GET /api/clock</a><a href="#what-went-wrong-get-apilog">What went wrong: GET /api/log</a><a href="#the-consoles-browser-apibrowser">The console&#x27;s browser: /api/browser</a><a href="#a-tile-in-the-media-tab-apitile">A tile in the Media tab: /api/tile</a><a href="#your-file-server-apilibrary">Your file server: /api/library</a><a href="#links-behind-a-check">Links behind a check</a><a href="#file-hosters-through-debrid">File hosters through debrid</a><a href="#the-install-page-get-install">The install page: GET /install</a><a href="#the-button-script-get-blepjs">The button script: GET /blep.js</a><a href="#plain-links-over-tcp">Plain links over TCP</a><a href="#what-makes-a-link-installable">What makes a link installable</a><a href="#routes-and-the-relay">Routes and the relay</a><a href="#limits">Limits</a><a href="#browsers-cors-and-trust">Browsers, CORS and trust</a><a href="#compatibility">Compatibility</a></nav></div></aside>
+<main id="content">
+<h1 id="blep-api-version-1">blep API, version 1</h1>
+<p>blep runs on the console and listens on <strong>TCP port 2537</strong> (<em>BLEP</em> on a phone
+keypad; no other PS5 payload is known to use it). Everything below
+is relative to <code>http://&lt;console&gt;:2537</code>. The same API is described for
+programs in <a href="openapi.json"><code>openapi.json</code></a>, which the console also serves at
+<code>GET /api/openapi.json</code>. For ready-made recipes (a button for your file
+server, a phone shortcut, a script), see <a href="integration.html">INTEGRATION.md</a>.</p>
+<ul>
+<li><a href="#quick-start">Quick start</a></li>
+<li><a href="#the-consoles-address">The console's address</a></li>
+<li><a href="#is-blep-running-get-api">Is blep running? <code>GET /api</code></a></li>
+<li><a href="#install-post-apiinstall">Install: <code>POST /api/install</code></a></li>
+<li><a href="#install-from-a-url">Install from a URL: <code>GET /api/install</code> and <code>GET /?uri=</code></a></li>
+<li><a href="#refusals-and-error-codes">Refusals and error codes</a></li>
+<li><a href="#jobs">Jobs: <code>GET /api/jobs</code> and <code>GET /api/jobs/&lt;id&gt;</code></a></li>
+<li><a href="#free-space-get-apispace">Free space: <code>GET /api/space</code></a></li>
+<li><a href="#the-consoles-clock-get-apiclock">The console's clock: <code>GET /api/clock</code></a></li>
+<li><a href="#the-consoles-browser-apibrowser">The console's browser: <code>/api/browser</code></a></li>
+<li><a href="#a-tile-in-the-media-tab-apitile">A tile in the Media tab: <code>/api/tile</code></a></li>
+<li><a href="#links-behind-a-check">Links behind a check</a></li>
+<li><a href="#file-hosters-through-debrid">File hosters through debrid: <code>/api/debrid</code></a></li>
+<li><a href="#the-install-page-get-install">The install page: <code>GET /install</code></a></li>
+<li><a href="#the-button-script-get-blepjs">The button script: <code>GET /blep.js</code></a></li>
+<li><a href="#plain-links-over-tcp">Plain links over TCP</a></li>
+<li><a href="#what-makes-a-link-installable">What makes a link installable</a></li>
+<li><a href="#routes-and-the-relay">Routes and the relay</a>, <a href="#the-fast-relay">the fast relay</a></li>
+<li><a href="#limits">Limits</a></li>
+<li><a href="#browsers-cors-and-trust">Browsers, CORS and trust</a></li>
+<li><a href="#compatibility">Compatibility</a></li>
+</ul>
+<h2 id="quick-start">Quick start<a class="at" href="#quick-start" aria-label="Link to this part">#</a></h2>
+<pre><code class="language-sh"># install
+curl -d http://nas.local/PS5/game.pkg http://192.168.1.50:2537/api/install
+# {&quot;ok&quot;:true,&quot;ids&quot;:[7],&quot;results&quot;:[{&quot;id&quot;:7,&quot;size&quot;:10357127339}]}
+
+# follow it
+curl http://192.168.1.50:2537/api/jobs/7
+# {&quot;id&quot;:7,&quot;state&quot;:&quot;downloading&quot;,&quot;done&quot;:3070000000,&quot;total&quot;:10346037248,...}
+</code></pre>
+<p>Or from a browser, a chat or a phone, open
+<code>http://192.168.1.50:2537/install?url=http%3A%2F%2Fnas.local%2FPS5%2Fgame.pkg</code>:
+the install starts at once and the page shows its progress.</p>
+<h2 id="the-consoles-address">The console's address<a class="at" href="#the-consoles-address" aria-label="Link to this part">#</a></h2>
+<p>blep has no discovery of its own yet. Give the console a fixed address in
+your router (a DHCP reservation), or a name in your local DNS (Pi-hole,
+your router), and use that everywhere. The start notification on the TV
+shows the address: <em>blep 0.12.0 ready: http://192.168.1.50:2537</em>.</p>
+<p>A script can also find consoles by asking <code>GET /api</code> on port 2537 of each
+address in the local subnet; blep answers with <code>&quot;name&quot;:&quot;blep&quot;</code>.</p>
+<h2 id="is-blep-running-get-api">Is blep running? <code>GET /api</code><a class="at" href="#is-blep-running-get-api" aria-label="Link to this part">#</a></h2>
+<pre><code class="language-json">{&quot;name&quot;:&quot;blep&quot;,&quot;version&quot;:&quot;0.12.0&quot;,&quot;api&quot;:1,&quot;address&quot;:&quot;http://192.168.1.50:2537&quot;,
+ &quot;features&quot;:[&quot;install-page&quot;,&quot;job&quot;,&quot;error-codes&quot;,&quot;icon&quot;,&quot;openapi&quot;,&quot;blep-js&quot;,&quot;notify&quot;,
+             &quot;get-install&quot;,&quot;favicon&quot;,&quot;debrid&quot;,&quot;verified-tls&quot;,&quot;fast-relay&quot;,&quot;clock-sync&quot;,
+             &quot;browser-fix&quot;,&quot;captcha&quot;,&quot;cancel&quot;,&quot;media-tile&quot;,&quot;installed&quot;,
+             &quot;titles&quot;,&quot;library&quot;,&quot;log&quot;]}
+</code></pre>
+<ul>
+<li><code>api</code> changes only when a change breaks clients.</li>
+<li><code>address</code> is blep's address on the network, for other devices, also when the
+question came from the console itself (<code>127.0.0.1</code>); <code>null</code> without a network.</li>
+<li><code>features</code> lists what this version offers; check for a feature rather than
+comparing version numbers.</li>
+</ul>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>install-page</code></td>
+<td><code>GET /install</code> exists</td>
+</tr>
+<tr>
+<td><code>job</code></td>
+<td><code>GET /api/jobs/&lt;id&gt;</code> exists</td>
+</tr>
+<tr>
+<td><code>error-codes</code></td>
+<td>refusals carry <code>code</code></td>
+</tr>
+<tr>
+<td><code>icon</code></td>
+<td><code>POST /api/install</code> takes <code>icon</code></td>
+</tr>
+<tr>
+<td><code>openapi</code></td>
+<td><code>GET /api/openapi.json</code> exists</td>
+</tr>
+<tr>
+<td><code>blep-js</code></td>
+<td><code>GET /blep.js</code> serves the <a href="integration.html#a-file-server-or-nas-page">button script</a></td>
+</tr>
+<tr>
+<td><code>notify</code></td>
+<td><code>POST /api/install</code> takes <code>notify</code></td>
+</tr>
+<tr>
+<td><code>get-install</code></td>
+<td><code>GET /api/install</code> and <code>GET /?uri=</code> install too (<a href="#install-from-a-url">from a URL</a>)</td>
+</tr>
+<tr>
+<td><code>favicon</code></td>
+<td><code>GET /favicon.svg</code> serves blep's logo; a page that can load it as an image knows blep runs</td>
+</tr>
+<tr>
+<td><code>debrid</code></td>
+<td><a href="#file-hosters-through-debrid"><code>/api/debrid</code></a> exists</td>
+</tr>
+<tr>
+<td><code>verified-tls</code></td>
+<td>Real-Debrid's certificate is <a href="#how-the-token-is-protected">checked against built-in roots</a> before the token is sent. Listed only while blep's TLS client can be used; without it Real-Debrid is not called at all</td>
+</tr>
+<tr>
+<td><code>fast-relay</code></td>
+<td>The relay answers through blep's own client where it can, and Real-Debrid links are fetched <a href="#the-fast-relay">several times faster</a>; jobs carry <code>fast</code>, and <code>GET /api/fast</code> exists</td>
+</tr>
+<tr>
+<td><code>clock-sync</code></td>
+<td>blep <a href="#the-consoles-clock-get-apiclock">keeps the console's clock right</a> from NTP servers, and <code>GET /api/clock</code> exists</td>
+</tr>
+<tr>
+<td><code>browser-fix</code></td>
+<td><a href="#the-consoles-browser-apibrowser"><code>/api/browser</code></a> exists</td>
+</tr>
+<tr>
+<td><code>captcha</code></td>
+<td>A link to a VikingFile page installs once the user has <a href="#links-behind-a-check">passed the site's check</a> on the console; jobs can have the states <code>captcha</code> and <code>waiting</code></td>
+</tr>
+<tr>
+<td><code>cancel</code></td>
+<td><a href="#jobs"><code>POST /api/cancel</code></a> exists</td>
+</tr>
+<tr>
+<td><code>media-tile</code></td>
+<td><a href="#a-tile-in-the-media-tab-apitile"><code>/api/tile</code></a> and <code>address</code> above exist</td>
+</tr>
+<tr>
+<td><code>installed</code></td>
+<td>A <code>done</code> job says with <code>installed</code> whether the console still has the title</td>
+</tr>
+<tr>
+<td><code>titles</code></td>
+<td>Packages get <a href="#a-packages-own-name-and-picture">their own name and picture</a></td>
+</tr>
+<tr>
+<td><code>library</code></td>
+<td><a href="#your-file-server-apilibrary"><code>/api/library</code></a> and the page <code>/library</code> exist</td>
+</tr>
+<tr>
+<td><code>log</code></td>
+<td><a href="#what-went-wrong-get-apilog"><code>GET /api/log</code></a> exists</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="install-post-apiinstall">Install: <code>POST /api/install</code><a class="at" href="#install-post-apiinstall" aria-label="Link to this part">#</a></h2>
+<p>Send one or more links. The body can be any of:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Body</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Plain links, one per line (any <code>Content-Type</code>)</td>
+<td><code>http://nas.local/PS5/a.pkg</code></td>
+</tr>
+<tr>
+<td>JSON, one link</td>
+<td><code>{&quot;url&quot;: &quot;http://nas.local/PS5/a.pkg&quot;, &quot;name&quot;: &quot;My Game&quot;, &quot;icon&quot;: &quot;http://nas.local/PS5/a.png&quot;}</code></td>
+</tr>
+<tr>
+<td>JSON, several links</td>
+<td><code>{&quot;urls&quot;: [&quot;http://…/a.pkg&quot;, &quot;http://…/b.pkg&quot;]}</code></td>
+</tr>
+<tr>
+<td>JSON in the shape of flatz's Remote Package Installer</td>
+<td><code>{&quot;type&quot;: &quot;direct&quot;, &quot;packages&quot;: [&quot;http://…/a.pkg&quot;]}</code>: the answer then also has <code>&quot;status&quot;: &quot;success&quot;</code> and <code>&quot;task_id&quot;</code> (the first accepted job), which senders written for it look for</td>
+</tr>
+<tr>
+<td>A form, fields in any order</td>
+<td><code>url=http%3A%2F%2Fnas.local%2FPS5%2Fa.pkg&amp;name=My+Game</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Optional JSON fields:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>Shown on the console and in the job list. Applies to <code>url</code> only. Leave it out, and <a href="#a-packages-own-name-and-picture">the package's own</a> is used.</td>
+</tr>
+<tr>
+<td><code>icon</code></td>
+<td>An image URL; the console's Downloads list shows it as the cover. Applies to <code>url</code> only. Leave it out, and the package's own picture is used.</td>
+</tr>
+<tr>
+<td><code>route</code></td>
+<td><code>direct</code> or <code>relay</code> (see <a href="#routes-and-the-relay">Routes</a>). Leave it out.</td>
+</tr>
+<tr>
+<td><code>notify</code></td>
+<td><code>true</code> also shows a refused link on the TV, with the reason. For senders that cannot show it themselves, such as a phone shortcut. Accepted links need no notice: the console announces every download.</td>
+</tr>
+<tr>
+<td><code>check</code></td>
+<td><code>false</code> skips <a href="#what-makes-a-link-installable">the check</a>. Leave it out.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A form takes <code>name</code>, <code>icon</code> and <code>notify=1</code> as well; <code>uri</code> is another name for
+<code>url</code>, and both can repeat.</p>
+<p>Before a link reaches the console's installer, blep checks it: the server
+must answer, the file must start like a PS4 or PS5 package, and it must fit
+in the free space. <strong>The answer comes after the check</strong>, so it says at once
+whether the install will start:</p>
+<pre><code class="language-json">{&quot;ok&quot;: true, &quot;ids&quot;: [7, 8],
+ &quot;results&quot;: [{&quot;id&quot;: 7, &quot;size&quot;: 48318382080},
+             {&quot;id&quot;: 8, &quot;duplicate&quot;: true},
+             {&quot;error&quot;: &quot;not enough space: needs 45.6 GB, 30.1 GB free&quot;,
+              &quot;code&quot;: &quot;no_space&quot;, &quot;needed&quot;: 48964190208, &quot;free&quot;: 32319381504}],
+ &quot;error&quot;: &quot;not enough space: needs 45.6 GB, 30.1 GB free&quot;, &quot;code&quot;: &quot;no_space&quot;,
+ &quot;needed&quot;: 48964190208, &quot;free&quot;: 32319381504}
+</code></pre>
+<ul>
+<li><code>ids</code>: the accepted jobs. <code>results</code>: one entry per link, in the order sent.</li>
+<li><code>size</code>: the package size in bytes, when the server said.</li>
+<li><code>duplicate</code>: the link was still in progress; <code>id</code> is the job that has it.
+The same link is never installed twice at once.</li>
+<li>When some links were refused, the top level repeats the first refusal
+(except its <code>status</code> in the Remote Package Installer shape, where that
+key is <code>&quot;success&quot;</code>; the refused link's own result keeps it).</li>
+<li>When no link was accepted, the status is 400 and the body is a
+<a href="#refusals-and-error-codes">refusal</a>.</li>
+</ul>
+<h3 id="a-packages-own-name-and-picture">A package's own name and picture<a class="at" href="#a-packages-own-name-and-picture" aria-label="Link to this part">#</a></h3>
+<p>Without a <code>name</code> and an <code>icon</code> the console's Downloads list would show a file
+name. A package carries both, so blep reads them from it when the install
+starts: some 60 KB and the picture, not the package.</p>
+<ul>
+<li>A <code>name</code> that is only the file's name, with or without <code>.pkg</code>, counts as
+none. Any other <code>name</code>, and any <code>icon</code>, stays as it was sent.</li>
+<li>The job has the file's name until then. Once the picture is there the job
+says so with <code>&quot;cover&quot;: &quot;/cover/&lt;content id&gt;.png&quot;</code>, a path on blep itself,
+which other sites may load as well. blep keeps the last 8 of them, in
+memory.</li>
+<li>An update of a PS4 game is named as the game is; blep adds <code>(update)</code>.</li>
+<li>It is an extra: a server that does not answer within 4 seconds, or does not
+serve parts of a file, costs the install nothing but that time, and the
+file's name stays.</li>
+</ul>
+<h2 id="install-from-a-url">Install from a URL<a class="at" href="#install-from-a-url" aria-label="Link to this part">#</a></h2>
+<p>For callers that can only load a URL: an <code>&lt;img&gt;</code> on an <code>https://</code> page, a
+page that sends payloads to elfldr, a QR code.</p>
+<p><code>GET /api/install?url=&lt;link&gt;</code> takes the fields of a form body in the query:
+<code>url</code> or <code>uri</code> (repeat it for several), <code>name</code> and <code>icon</code> for the first
+link, and:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>as=image</code></td>
+<td>Answer as an image: a 1×1 SVG when a link was taken, status 400 when not, so an <code>&lt;img&gt;</code>'s <code>onload</code> and <code>onerror</code> tell which. A refused link is also shown on the TV, with the reason. Requests whose <code>Accept</code> starts with <code>image/</code> get this without the parameter.</td>
+</tr>
+<tr>
+<td><code>notify=1</code></td>
+<td>Show a refused link on the TV.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Without <code>as=image</code> the answer is the JSON of <code>POST /api/install</code>.
+When a link that blep follows leads back to this address, blep answers itself
+with 403: a server cannot have it install something else that way.</p>
+<p>Encode the link with <code>encodeURIComponent</code>. A link sent as it is (its
+value starts with <code>http://</code> or <code>https://</code>) is taken without decoding, so
+its own escapes such as <code>%2B</code> and <code>%20</code> stay; it still breaks at an <code>&amp;</code> of
+its own, such as in a signed link's query. An encoded value is decoded
+once. A value that keeps <code>http://</code> readable but escapes the rest
+(<code>encodeURI</code>, or Python's <code>quote(link, safe=&quot;:/&quot;)</code>) is taken as it is, so
+use <code>encodeURIComponent</code>.</p>
+<pre><code class="language-html">&lt;img src=&quot;http://127.0.0.1:2537/api/install?as=image&amp;url=http%3A%2F%2Fnas.local%2FPS5%2Fgame.pkg&quot;
+     onload=&quot;taken()&quot; onerror=&quot;refusedOrNotRunning()&quot;&gt;
+</code></pre>
+<p><code>GET /?uri=&lt;link&gt;</code> does the same in the shape in which elfldr, the payload
+loader on port 9021, takes payloads: a page that sends payloads with
+<code>fetch(&quot;http://127.0.0.1:9021/?uri=&quot; + encodeURIComponent(link))</code> installs a
+package with the same call on port 2537. When a browser opens that URL as a page (<code>Accept: text/html</code>), blep answers <code>303 See Other</code> with
+<a href="#the-install-page-get-install"><code>/install?uri=…</code></a>, and that page installs
+and shows the progress; the redirect itself installs nothing, so the link
+is installed once.</p>
+<h2 id="refusals-and-error-codes">Refusals and error codes<a class="at" href="#refusals-and-error-codes" aria-label="Link to this part">#</a></h2>
+<pre><code class="language-json">{&quot;ok&quot;: false, &quot;error&quot;: &quot;the server answered HTTP 404&quot;, &quot;code&quot;: &quot;http_status&quot;, &quot;status&quot;: 404}
+</code></pre>
+<p><code>error</code> is a reason for people, in English. <code>code</code> is for programs:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th><code>code</code></th>
+<th>Meaning</th>
+<th>Extra fields</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bad_url</code></td>
+<td>Not an <code>http://</code> or <code>https://</code> link, too long, or a link to blep itself</td>
+<td></td>
+</tr>
+<tr>
+<td><code>bad_request</code></td>
+<td>No link in the request, or a bad <code>route</code> or <code>icon</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>unreachable</code></td>
+<td>The console could not connect to the server</td>
+<td></td>
+</tr>
+<tr>
+<td><code>http_status</code></td>
+<td>The server answered with an error</td>
+<td><code>status</code></td>
+</tr>
+<tr>
+<td><code>not_package</code></td>
+<td>The file is not a PS4 or PS5 package (often a download page)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>no_space</code></td>
+<td>The package does not fit</td>
+<td><code>needed</code>, <code>free</code> (bytes)</td>
+</tr>
+<tr>
+<td><code>too_many</code></td>
+<td>More than 16 links in one request, or 32 jobs in progress</td>
+<td></td>
+</tr>
+<tr>
+<td><code>not_found</code></td>
+<td><code>GET /api/jobs/&lt;id&gt;</code>: no such job; <code>POST /api/cancel</code>: no such job in progress</td>
+<td></td>
+</tr>
+<tr>
+<td><code>debrid</code></td>
+<td>The link could not be resolved through Real-Debrid, or the token was not kept; <code>error</code> says why</td>
+<td></td>
+</tr>
+<tr>
+<td><code>installer</code></td>
+<td><code>POST /api/cancel</code>: the console's installer did not let go of the package; cancel it under Downloads</td>
+<td></td>
+</tr>
+<tr>
+<td><code>tile</code></td>
+<td>The <a href="#a-tile-in-the-media-tab-apitile">tile</a> could not be added; <code>error</code> says why</td>
+<td></td>
+</tr>
+<tr>
+<td><code>library</code></td>
+<td>The <a href="#your-file-server-apilibrary">file server</a> gave no list; <code>error</code> says why</td>
+<td></td>
+</tr>
+<tr>
+<td><code>library_unset</code></td>
+<td>No file server is set</td>
+<td></td>
+</tr>
+<tr>
+<td><code>own_page</code></td>
+<td>A page of another site asked for something that is only for <a href="#for-bleps-own-page">blep's own page</a>, with status 403</td>
+<td></td>
+</tr>
+<tr>
+<td><code>browser</code></td>
+<td>The <a href="#the-consoles-browser-apibrowser">switch for the console's browser</a> could not be set; <code>error</code> says why</td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>New codes may be added; treat an unknown code like <code>bad_request</code>.</p>
+<h3 id="for-bleps-own-page">For blep's own page<a class="at" href="#for-bleps-own-page" aria-label="Link to this part">#</a></h3>
+<p>Any page can install a link, follow the jobs and cancel them. The settings, the
+log and your file server are not for every site that you visit: <code>/api/debrid</code>,
+<code>/api/browser</code>, <code>/api/tile</code>, <code>/api/log</code> and <code>/api/library</code> with all below it carry
+no CORS headers, and a request that a page of another site made (<code>Origin</code>,
+<code>Sec-Fetch-Site</code>, or a public name in <code>Host</code>) is refused with status 403 and code
+<code>own_page</code>. blep's own page, opened by the console's address, and programs such
+as <code>curl</code> are not affected.</p>
+<h2 id="jobs">Jobs<a class="at" href="#jobs" aria-label="Link to this part">#</a></h2>
+<p><code>GET /api/jobs/&lt;id&gt;</code> returns one job; <code>GET /api/jobs</code> returns
+<code>{&quot;jobs&quot;: [...]}</code> with the last 32, newest first.</p>
+<pre><code class="language-json">{&quot;id&quot;: 7, &quot;name&quot;: &quot;game.pkg&quot;, &quot;url&quot;: &quot;http://nas.local/PS5/game.pkg&quot;, &quot;icon&quot;: &quot;&quot;,
+ &quot;route&quot;: &quot;direct&quot;, &quot;state&quot;: &quot;downloading&quot;, &quot;content_id&quot;: &quot;EP0001-PPSA00001_00-0000000000000001&quot;,
+ &quot;system&quot;: &quot;transferring&quot;, &quot;done&quot;: 3070000000, &quot;total&quot;: 10346037248,
+ &quot;error&quot;: null, &quot;message&quot;: &quot;&quot;, &quot;created&quot;: 1797733918}
+</code></pre>
+<div class="wide"><table>
+<thead>
+<tr>
+<th><code>state</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>captcha</code></td>
+<td>The link is <a href="#links-behind-a-check">behind a check</a> that the user must pass in the console's browser. <code>message</code> says what is awaited.</td>
+</tr>
+<tr>
+<td><code>waiting</code></td>
+<td>blep has the link, but the server that keeps the file does not give it now: mostly it is too busy (HTTP 429 or 503). blep asks it again every 30 seconds at most, for an hour. The user has nothing to do.</td>
+</tr>
+<tr>
+<td><code>queued</code></td>
+<td>Accepted; not yet handed to the console's installer.</td>
+</tr>
+<tr>
+<td><code>starting</code></td>
+<td>Handed over; no progress reported yet.</td>
+</tr>
+<tr>
+<td><code>downloading</code></td>
+<td><code>done</code> and <code>total</code> are bytes.</td>
+</tr>
+<tr>
+<td><code>installing</code></td>
+<td>Downloaded; the console is installing it.</td>
+</tr>
+<tr>
+<td><code>done</code></td>
+<td>Installed. <strong>Final.</strong></td>
+</tr>
+<tr>
+<td><code>handed</code></td>
+<td>The installer stopped reporting the package before blep saw it finish; check Downloads on the console. <strong>Final.</strong></td>
+</tr>
+<tr>
+<td><code>failed</code></td>
+<td><code>error</code> holds the console's error code as <code>&quot;0x…&quot;</code>, <code>message</code> a reason. <strong>Final.</strong></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>system</code> is the installer's own word: <code>transferring</code>, <code>paused</code>,
+<code>promoting</code>, <code>playable</code> (done), <code>error</code>, <code>none</code>.</li>
+<li><code>paused</code> is there, and <code>true</code>, only while the user has paused the download
+under Downloads on the console. The job stays <code>downloading</code>; it goes on when
+the user continues it there.</li>
+<li><code>cover</code> is there once blep has <a href="#a-packages-own-name-and-picture">the package's own
+picture</a>.</li>
+<li><code>installed</code> is there only for a <code>done</code> job, once blep has asked the console:
+<code>true</code> while the console has the title, <code>false</code> when the user has deleted
+it. Offer the package again then. It speaks of the whole title: an update
+or an add-on deleted on its own is not noticed.</li>
+<li><code>fast</code> is there only for a job with <code>&quot;route&quot;: &quot;relay&quot;</code> whose requests the
+<a href="#the-fast-relay">fast relay</a> answers. It names what served the relay's
+last request of a mebibyte or more for the job: <code>&quot;window&quot;</code> or <code>&quot;plain&quot;</code>
+(also for a link on the window rung whose request was answered plain).
+It goes away when the legacy relay answers or the link was handed back
+to the installer.</li>
+<li>To follow a job, ask <code>GET /api/jobs/&lt;id&gt;</code> once a second until the state is
+final. A job dropped from the list answers 404 <code>not_found</code>; treat that as
+<code>handed</code>. Numbers start at 1 again when blep does, so compare <code>url</code> as well
+before you follow a number that you kept.</li>
+<li><code>POST /api/cancel</code> with <code>{&quot;id&quot;: &lt;job&gt;}</code> ends a job at any stage: a page
+that waits for the user is closed, and the console's installer is asked to
+drop a package it is downloading. The console keeps one install per
+package: other jobs in progress with the same <code>content_id</code> end with it.
+The job stays in the list as <code>failed</code>
+with <code>&quot;cancelled&quot;: true</code> and the message <code>cancelled</code>. While the installer
+is still looking at the link the job says <code>cancelling</code> first; should the
+installer then not let go of it, the job goes on and <code>message</code> says so.
+404 <code>not_found</code>: no such job is in progress. 409 <code>installer</code>: the console's
+installer did not let go of it, or blep does not know it there
+(<code>handed</code>); cancel it under Downloads.</li>
+<li>A download that the user cancels under Downloads on the console ends the
+same way: <code>failed</code> with <code>&quot;cancelled&quot;: true</code>, and the message <code>cancelled on the console</code>. That takes a few seconds, or half a minute when less than some
+200 MB were missing: the console says the same of an install that has ended,
+so blep then looks whether the title is there. When it was there before
+(an update, say), blep cannot tell, and the job ends as <code>handed</code>. Sending the
+link again is a new install.</li>
+<li><code>POST /api/clear</code> removes the finished jobs from the list.</li>
+</ul>
+<p>Installer error codes blep explains in <code>message</code>:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th><code>error</code></th>
+<th><code>message</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x80A30002</code>, <code>0x80B21104</code></td>
+<td>not enough free space</td>
+</tr>
+<tr>
+<td><code>0x80A30004</code>, <code>0x80A3000A</code>, <code>0x80A30017</code></td>
+<td>install the base game first</td>
+</tr>
+<tr>
+<td><code>0x80A3000C</code></td>
+<td>close the game first</td>
+</tr>
+<tr>
+<td><code>0x80A3000D</code></td>
+<td>the console's system software is too old</td>
+</tr>
+<tr>
+<td><code>0x80A30016</code></td>
+<td>already installed</td>
+</tr>
+<tr>
+<td><code>0x80B22xxx</code></td>
+<td>the server answered HTTP xxx (e.g. <code>0x80B22403</code>: 403)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="free-space-get-apispace">Free space: <code>GET /api/space</code><a class="at" href="#free-space-get-apispace" aria-label="Link to this part">#</a></h2>
+<pre><code class="language-json">{&quot;free&quot;: 335371370496, &quot;total&quot;: 673865203712, &quot;path&quot;: &quot;/user&quot;}
+</code></pre>
+<p>The most free space among the console storage (<code>/user</code>) and an extended
+storage drive (<code>/mnt/ext0</code>, <code>/mnt/ext1</code>).</p>
+<h2 id="the-consoles-clock-get-apiclock">The console's clock: <code>GET /api/clock</code><a class="at" href="#the-consoles-clock-get-apiclock" aria-label="Link to this part">#</a></h2>
+<p>A jailbroken console's clock drifts: the console sets it through PSN,
+which is usually blocked. A wrong clock breaks the dates of certificates
+and checks such as Cloudflare's Turnstile. So blep keeps it right: two
+seconds after it starts, and then every 6 hours, it asks
+<code>time.cloudflare.com</code>, <code>time.google.com</code> and <code>pool.ntp.org</code>, in that
+order, over SNTP (UDP port 123) and takes the first valid answer. When the
+clock is 2 seconds or more off, blep sets it, asks the same server again
+to see that the time took, and shows it once on the TV: <em>blep: clock was
+78 min fast, set from time.cloudflare.com</em>. When no server answers, it
+asks again 10 minutes later.</p>
+<pre><code class="language-json">{&quot;checked&quot;: 1797733918, &quot;server&quot;: &quot;time.cloudflare.com&quot;, &quot;offset_ms&quot;: -4680412,
+ &quot;set&quot;: true, &quot;offset_after_ms&quot;: 1, &quot;error&quot;: null}
+</code></pre>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>checked</code></td>
+<td>When the last check ended, in seconds since 1970, by the clock after it. <code>null</code> until the first check is over; every other field is <code>null</code> then too, and <code>set</code> is <code>false</code>.</td>
+</tr>
+<tr>
+<td><code>server</code></td>
+<td>The server whose answer was used; <code>null</code> when none answered.</td>
+</tr>
+<tr>
+<td><code>offset_ms</code></td>
+<td>How far the true time was ahead of the console's clock: negative when the clock was fast. <code>null</code> when no server answered.</td>
+</tr>
+<tr>
+<td><code>set</code></td>
+<td>The check set the clock.</td>
+</tr>
+<tr>
+<td><code>offset_after_ms</code></td>
+<td>With <code>set</code>: the offset when the same server was asked again, two seconds later. <code>null</code> otherwise, or when that answer did not come.</td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td><code>null</code>, or why no server answered (each server's reason: <code>&quot;no server answered: time.cloudflare.com: no answer in 2 s; …&quot;</code>), or why the clock could not be set, or that it was set but is still 2 s or more off.</td>
+</tr>
+</tbody>
+</table></div>
+<p>An answer counts when it is 48 bytes long, comes from a server (mode 4)
+that is synchronized (leap indicator not 3) at stratum 1 to 15, carries
+the request's transmit timestamp back as its originate timestamp, and has
+a transmit timestamp of its own. Each server gets 2 seconds. One valid
+answer is enough: servers are not compared with each other.</p>
+<h2 id="what-went-wrong-get-apilog">What went wrong: <code>GET /api/log</code><a class="at" href="#what-went-wrong-get-apilog" aria-label="Link to this part">#</a></h2>
+<p>The kernel's log is gone after a crash. blep keeps a short record of its own in
+<code>/data/blep/log</code>, also behind <strong>Log</strong> at the end of its page:</p>
+<pre><code>2026-12-23 20:13:40 blep 0.12.0 started, firmware 4.03
+2026-12-23 20:13:58 job 1: Astro Explorer, 10.31 GB from nas.local, direct
+2026-12-23 20:16:41 job 1 installed
+2026-12-23 20:18:02 refused a link to nas.local: the server answered HTTP 404
+2026-12-23 20:18:09 (the same 3 more times)
+2026-12-23 20:31:25 the last run did not end by itself: the console went off or crashed, or blep was stopped
+</code></pre>
+<ul>
+<li>An install takes two lines. Beyond that only errors are written, and the
+start and end of blep. If blep itself crashes, a line says where.</li>
+<li>The file never gets larger than 64 KiB: its older half goes when it is full.</li>
+<li>Links are not in it, only their servers, because links can hold keys.
+Tokens are not in it either. Names of packages are.</li>
+<li>Times are UTC, by the console's clock.</li>
+</ul>
+<p>Like <a href="#your-file-server-apilibrary">your file server</a>, it is not for pages of
+other sites. When you report a problem, add it.</p>
+<h2 id="the-consoles-browser-apibrowser">The console's browser: <code>/api/browser</code><a class="at" href="#the-consoles-browser-apibrowser" aria-label="Link to this part">#</a></h2>
+<p>The browser of firmware 5.50 and earlier writes the lines of JavaScript's
+<code>Error.stack</code> in a form that WebKit gave up in February 2021: a function
+without a name is <code>https://…/a.js:3:14</code> there, and <code>@https://…/a.js:3:14</code>
+in every WebKit since. Scripts that expect the current form misread the old
+one. With this switch on, blep gives the browser the current form.</p>
+<p>It is <strong>off until someone switches it on</strong>, here or on blep's page under
+<strong>The console's browser</strong>, and stays as it was set when blep starts again.
+What it does is two bytes in the memory of each web process (pages that
+apps show inside themselves run in such processes too); nothing on the
+console's disk changes. Off puts the two bytes
+back, in the pages that are open too. The code is
+<a href="https://github.com/kemalsanli/blep/blob/main/third_party/stackfix">stackfix</a>. It writes only where the 72 bytes
+around the place are the expected ones.</p>
+<p><code>GET /api/browser</code>:</p>
+<pre><code class="language-json">{&quot;ok&quot;: true, &quot;needed&quot;: true, &quot;on&quot;: true, &quot;state&quot;: &quot;active&quot;,
+ &quot;engine&quot;: &quot;4.03, 4.50, 4.51&quot;, &quot;changed&quot;: 3, &quot;unsupported&quot;: 0, &quot;failed&quot;: 0}
+</code></pre>
+<p><code>POST /api/browser</code> with <code>{&quot;on&quot;: true}</code> or <code>{&quot;on&quot;: false}</code> sets the switch
+and answers the same. On, the browser follows a moment later: <code>state</code> right
+after the <code>POST</code> can still be <code>waiting</code>. Off is answered when the open pages
+are as shipped again, or after a second.</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>needed</code></td>
+<td><code>false</code> on firmware 6.00 and later, whose browser writes the current form already. The switch cannot be put on there.</td>
+</tr>
+<tr>
+<td><code>on</code></td>
+<td>The switch.</td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td><code>off</code>; <code>restoring</code> (off, but an open page still has the change, because it could not be changed back; blep keeps trying until the page is closed, and one that is started again before that comes back switched on); <code>waiting</code> (on, and no page process is open or ready yet); <code>active</code> (the open ones have the change); <code>unsupported</code> (blep does not know this engine and left it alone); <code>failed</code> (an open one could not be changed; the next one is tried again); <code>not-needed</code>.</td>
+</tr>
+<tr>
+<td><code>engine</code></td>
+<td>The firmware versions that ship the engine found, <code>&quot;found by search&quot;</code> for an engine blep has no entry for but that has the same code, or <code>null</code> before one was seen.</td>
+</tr>
+<tr>
+<td><code>changed</code>, <code>unsupported</code>, <code>failed</code></td>
+<td>Web processes since blep started. The browser starts new ones often. One that had the change already is not in <code>changed</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A <code>POST</code> without a true or false <code>on</code> gets a
+<a href="#refusals-and-error-codes">refusal</a> with code <code>bad_request</code>. One that
+cannot be done (not needed, or the setting could not be saved) gets status
+409 and code <code>browser</code>, and nothing changes.</p>
+<h2 id="a-tile-in-the-media-tab-apitile">A tile in the Media tab: <code>/api/tile</code><a class="at" href="#a-tile-in-the-media-tab-apitile" aria-label="Link to this part">#</a></h2>
+<p><code>POST /api/tile</code>, or <strong>Add blep to Media</strong> on blep's page, puts a tile named
+<em>blep</em> in the Media tab of the console's home screen. It opens
+<code>http://127.0.0.1:2537/</code> in the console's browser. There, blep's page shows a
+QR code of its address on the network, so a phone can go on from the TV.</p>
+<p>The tile is only a link: it does not start blep. While blep does not run, the
+browser says that it cannot connect. Delete it on the home screen like any
+other app.</p>
+<p><code>GET /api/tile</code> and a <code>POST</code> that worked answer</p>
+<pre><code class="language-json">{&quot;ok&quot;: true, &quot;added&quot;: true}
+</code></pre>
+<p><code>added</code> is <code>false</code> when the tile's files are not there or are those of another
+version; a <code>POST</code> then writes them. It writes two files, in
+<code>/user/app/BLEP00001/sce_sys</code>. When the console refuses the tile, the answer
+is a <a href="#refusals-and-error-codes">refusal</a> with status 409 and code <code>tile</code>, and
+files that were not there before are removed again.</p>
+<h2 id="your-file-server-apilibrary">Your file server: <code>/api/library</code><a class="at" href="#your-file-server-apilibrary" aria-label="Link to this part">#</a></h2>
+<p>blep can keep the address of one file server that you name, and show its
+packages on the page <code>/library</code>. <a href="library.html">LIBRARY.md</a> says how to set it
+up and what blep reads. blep comes without any address.</p>
+<p>These endpoints are <a href="#for-bleps-own-page">for blep's own pages</a> and for
+programs: what your server lists is not for every site you visit.</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/library</code></td>
+<td><code>{&quot;ok&quot;:true,&quot;set&quot;:false}</code>, or the setting</td>
+</tr>
+<tr>
+<td><code>POST /api/library</code> with <code>{&quot;url&quot;:&quot;…&quot;,&quot;name&quot;:&quot;…&quot;}</code></td>
+<td>Asks the server for its list; keeps the address when that worked. <code>name</code> is optional. An empty <code>url</code> removes it</td>
+</tr>
+<tr>
+<td><code>GET /api/library/list?path=</code></td>
+<td>One folder. <code>path</code> is a folder's <code>path</code> from an earlier list; empty for the first folder</td>
+</tr>
+<tr>
+<td><code>GET /api/library/title?url=</code></td>
+<td>What the package itself says: <code>{&quot;ok&quot;:true,&quot;name&quot;:&quot;…&quot;,&quot;content_id&quot;:&quot;…&quot;,&quot;icon&quot;:true}</code>; an empty <code>name</code> when it does not say</td>
+</tr>
+<tr>
+<td><code>GET /api/library/cover?url=</code></td>
+<td>The picture inside the package (PNG)</td>
+</tr>
+<tr>
+<td><code>POST /api/library/tile</code></td>
+<td>Adds a tile with the server's name to the Media tab; it opens <code>/library</code></td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-json">{&quot;ok&quot;:true,&quot;set&quot;:true,&quot;url&quot;:&quot;http://nas.local/games/&quot;,&quot;name&quot;:&quot;My games&quot;,&quot;tile&quot;:false,
+ &quot;folders&quot;:2,&quot;packages&quot;:7}
+</code></pre>
+<p><code>folders</code> and <code>packages</code> are there only in the answer to a <code>POST</code> that set the
+address. A list:</p>
+<pre><code class="language-json">{&quot;ok&quot;:true,&quot;name&quot;:&quot;My games&quot;,&quot;path&quot;:&quot;&quot;,
+ &quot;folders&quot;:[{&quot;name&quot;:&quot;PS4&quot;,&quot;path&quot;:&quot;PS4/&quot;}],
+ &quot;packages&quot;:[{&quot;name&quot;:&quot;game.pkg&quot;,&quot;url&quot;:&quot;http://nas.local/games/game.pkg&quot;,&quot;size&quot;:10307921510,
+              &quot;icon&quot;:&quot;http://nas.local/games/game.png&quot;}],
+ &quot;truncated&quot;:false}
+</code></pre>
+<p><code>size</code>, <code>icon</code> and <code>title</code> are missing when the server does not tell them. To
+install a package, send its <code>url</code> to <a href="#install-post-apiinstall"><code>POST /api/install</code></a>.</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>400</td>
+<td>The address cannot be used, or the <code>path</code> or <code>url</code> is not on the file server</td>
+</tr>
+<tr>
+<td>403</td>
+<td>Another site's page asked</td>
+</tr>
+<tr>
+<td>404</td>
+<td>No file server is set (<code>library_unset</code>), or the package has no picture</td>
+</tr>
+<tr>
+<td>502</td>
+<td>The file server gave no list; <code>error</code> says why</td>
+</tr>
+<tr>
+<td>500</td>
+<td><code>POST</code>: the setting could not be saved on the console</td>
+</tr>
+<tr>
+<td>503</td>
+<td>blep is asking the server too many things already, and no turn came within 6 s; try again</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="links-behind-a-check">Links behind a check<a class="at" href="#links-behind-a-check" aria-label="Link to this part">#</a></h2>
+<p>VikingFile gives the link to a file only to a person who passed a check on
+the file's page (Cloudflare Turnstile). Send blep the address of that page,
+<code>https://vikingfile.com/f/&lt;id&gt;</code>, like any other link:</p>
+<ol>
+<li>blep asks the site's API for the file's name and size. A file that is
+gone, is not a <code>.pkg</code> or does not fit gets a
+<a href="#refusals-and-error-codes">refusal</a> at once.</li>
+<li>The job starts in the state <code>captcha</code>, and the page opens in the
+console's browser. The user passes the check there. Pressing Download on
+the page is not needed.</li>
+<li>The page gets the link from the site. blep reads it from the memory of
+the browser's network process, about a second later, and checks that it
+leads to a package of the size the site named.</li>
+<li>blep closes the page (the home screen comes up, as with the PS button)
+and the job goes on like any other.</li>
+</ol>
+<p>blep does not solve the check or go around it, and changes nothing in the
+browser or on the page: it only reads. When the site does not let the
+console's browser pass, blep cannot help.</p>
+<ul>
+<li>Once blep has the link the user is not asked again. When the server that
+keeps the file is too busy, answers with an error of its own (HTTP 5xx) or
+not at all, the page closes and the job is <code>waiting</code>: blep asks again by
+itself. If that takes more than an hour the job fails; the page's address
+sent again later goes on without a check if the link works by then, or its
+server is only busy. Only a link that
+is of no use three times in a row (it is gone, or leads to another file)
+makes blep open the page again.</li>
+<li>blep remembers the links of the last 32 pages until it ends, and also
+takes a link that the browser still holds from before. Only when such a
+link no longer works does the page open.</li>
+<li>Several pages take turns: the next one opens when the link of the one
+before is there, or its job has ended. A job that is <code>waiting</code> holds up no
+other.</li>
+<li>When the page was closed, <code>message</code> says so. For half a minute blep still
+takes its link when it comes, and the same link sent again opens the page
+again (the answer has <code>&quot;duplicate&quot;: true</code> and the same id). Then the job
+fails, and the next page opens. <em>Open the page again</em> and <em>Try again</em> on
+blep's page send the link again.</li>
+<li>After 10 minutes without a link the job fails and the page closes. When
+the page gave a link that is of no use, <code>message</code> says why.</li>
+<li>A link whose host Real-Debrid handles goes there instead, with no check.</li>
+</ul>
+<h2 id="file-hosters-through-debrid">File hosters through debrid<a class="at" href="#file-hosters-through-debrid" aria-label="Link to this part">#</a></h2>
+<p>With a Real-Debrid account set, a link whose host Real-Debrid handles
+(MEGA, 1fichier, Rapidgator and the others in its
+<a href="https://api.real-debrid.com/rest/1.0/hosts/domains">list</a>) goes to
+Real-Debrid first. The direct link it answers with is then checked and
+installed like any other link, so it must still be a package: blep installs
+<code>.pkg</code> files only, never archives. Links to any other host never go to
+Real-Debrid.</p>
+<p><code>GET /api/debrid</code>:</p>
+<pre><code class="language-json">{&quot;ok&quot;: true, &quot;service&quot;: &quot;real-debrid&quot;, &quot;configured&quot;: true, &quot;user&quot;: &quot;name&quot;, &quot;premium&quot;: true,
+ &quot;tls&quot;: &quot;verified&quot;}
+</code></pre>
+<p><code>tls</code> is <code>&quot;verified&quot;</code> while blep's TLS client can be used. Otherwise it is
+<code>&quot;unavailable&quot;</code>, <code>tls_reason</code> says why (<code>&quot;out of memory&quot;</code>, <code>&quot;no usable source of random numbers&quot;</code>), and every call to Real-Debrid fails until it
+is usable again; see <a href="#how-the-token-is-protected">below</a>.</p>
+<p><code>POST /api/debrid</code> with <code>{&quot;service&quot;: &quot;real-debrid&quot;, &quot;token&quot;: &quot;&lt;API token&gt;&quot;}</code>
+checks the token with Real-Debrid and keeps it on the console;
+<code>{&quot;token&quot;: &quot;&quot;}</code> removes it. The answer is the one of <code>GET</code>; a token
+Real-Debrid refuses gets a <a href="#refusals-and-error-codes">refusal</a> with code
+<code>debrid</code>. No answer ever contains the token. blep's page has the same
+setting under <strong>File hosters</strong>.</p>
+<p>When Real-Debrid will not take a link (a direct Dropbox or MediaFire file
+link, say, or the account cannot), blep tries the link itself; if that
+fails too, the refusal carries Real-Debrid's reason. Links to an address,
+a one-word host or a <code>.local</code>, <code>.lan</code>, <code>.home</code>, <code>.arpa</code> or <code>.internal</code> name
+never go to Real-Debrid.</p>
+<p>In the <a href="#jobs">job list</a> a job that went through Real-Debrid has
+<code>&quot;debrid&quot;: true</code>, and its <code>url</code> is the link that was sent, not the direct
+one. The same hoster link sent again while in progress gets the same job
+without asking Real-Debrid again.</p>
+<p>The package comes through <a href="#the-fast-relay">the fast relay</a> where that can be
+used: the console's own downloader gets some 9 MB/s from Real-Debrid, where the
+relay got 45 MB/s on the same line (firmware 4.03).</p>
+<h3 id="how-the-token-is-protected">How the token is protected<a class="at" href="#how-the-token-is-protected" aria-label="Link to this part">#</a></h3>
+<p>blep talks to <code>api.real-debrid.com</code> with its own TLS client (mbedTLS 3.6,
+TLS 1.2 and 1.3) and sends the token only after the server's certificate
+passed every check: it chains to one of the root certificates built into
+blep (Mozilla's list, 113 roots, dated in <code>third_party/roots/</code>), it names
+<code>api.real-debrid.com</code>, and it is valid on the console's date. Someone who
+redirects your traffic (DNS or ARP spoofing) gets no token: the call
+fails, and the refusal says why, for example</p>
+<pre><code class="language-json">{&quot;ok&quot;: false, &quot;code&quot;: &quot;debrid&quot;,
+ &quot;error&quot;: &quot;Real-Debrid's certificate could not be checked (not issued by a trusted authority)&quot;}
+</code></pre>
+<p>Other reasons: <code>self-signed</code>, <code>issued for another name</code>, <code>expired</code> and
+<code>not valid yet</code> (both followed by the console's date). There is no
+fallback to an unchecked connection after such a refusal.</p>
+<p>Things to know:</p>
+<ul>
+<li><strong>A proxy that opens TLS</strong> (a filtering router or security appliance
+that presents its own certificate for every site, with its own root
+installed on your computers) makes these calls fail: blep does not know
+that root, and it cannot be added. A proxy or DNS entry that passes the
+TLS connection through untouched is fine.</li>
+<li><strong>The console's date.</strong> A date earlier than the moment blep was built
+(a timestamp stamped into it by the build) is certainly wrong; blep then
+checks certificates against that build timestamp, does not hold &quot;not
+valid yet&quot; against them, and a refusal says <code>checked against the build's date …</code> instead of <code>the console's date is …</code>. A date that is too far
+ahead makes certificates look expired: set the console's date, or let
+it sync.</li>
+<li><strong>The root list ages.</strong> If Real-Debrid ever moves to an authority newer
+than this blep's list, hoster links stop until blep is updated.</li>
+<li><strong>If the TLS client cannot run</strong> on a console (no source of random
+numbers, or no memory), Real-Debrid is not called at all: there is no
+unchecked way around it. blep finds this out when it starts, before it
+accepts anything, and nothing a server sends has a part in it. <code>GET /api</code> then lacks <code>verified-tls</code>, <code>GET /api/debrid</code> says <code>&quot;tls&quot;: &quot;unavailable&quot;</code> with the reason, setting a token is refused, and hoster
+links are tried as they are. Out of memory is tried again after a
+minute; a random source that fails stays failed until blep is started
+again. The kernel log says <code>TLS: not usable …</code>.</li>
+<li>The token is stored on the console in <code>/data/blep/debrid</code>, readable by
+other payloads.</li>
+<li>This covers the calls to Real-Debrid's API. The package itself comes over
+<a href="#the-fast-relay">the fast relay</a> or is downloaded by the console's installer.</li>
+</ul>
+<h2 id="the-install-page-get-install">The install page: <code>GET /install</code><a class="at" href="#the-install-page-get-install" aria-label="Link to this part">#</a></h2>
+<p>A page on the console that installs at once and shows the progress. Link to
+it from anywhere: a file server, a chat, a phone shortcut. Because opening
+it is a plain navigation, it works in every browser, from <code>https://</code> pages
+too, where a script could not call the API.</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>url</code></td>
+<td>The link to install. Repeat it for several (up to 16); all of them install.</td>
+</tr>
+<tr>
+<td><code>uri</code></td>
+<td>The same as <code>url</code> (elfldr's name for it).</td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>Name for one link.</td>
+</tr>
+<tr>
+<td><code>icon</code></td>
+<td>Cover image for one link.</td>
+</tr>
+<tr>
+<td><code>job</code></td>
+<td>Comma-separated job ids: show their progress instead (the page switches to this after it installs, so a reload never installs again).</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-html">&lt;a href=&quot;http://192.168.1.50:2537/install?url=http%3A%2F%2Fnas.local%2FPS5%2Fgame.pkg&quot;&gt;Install on PS5&lt;/a&gt;
+</code></pre>
+<p><code>GET /?url=&lt;link&gt;</code> opens the main page with the link in the box instead.</p>
+<h2 id="the-button-script-get-blepjs">The button script: <code>GET /blep.js</code><a class="at" href="#the-button-script-get-blepjs" aria-label="Link to this part">#</a></h2>
+<p>A script for pages that list packages: it adds an <strong>Install on PS5</strong> button
+next to every <code>.pkg</code> link, installs with one tap, and shows the progress in
+the button. It uses only the endpoints on this page. See
+<a href="integration.html#a-file-server-or-nas-page">INTEGRATION.md</a>.</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>On</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>data-console</code></td>
+<td>the <code>&lt;script&gt;</code> tag</td>
+<td>blep's address: <code>host:port</code>, a URL, or a path behind a reverse proxy. Default: where the script came from.</td>
+</tr>
+<tr>
+<td><code>data-blep-url</code></td>
+<td>any element</td>
+<td>Its package; a button appears next to it. On a <code>&lt;button&gt;</code> that button itself is used.</td>
+</tr>
+<tr>
+<td><code>data-blep-label=&quot;off&quot;</code></td>
+<td>your <code>&lt;button&gt;</code></td>
+<td>Leave its content alone; the state goes to <code>title</code> and <code>aria-label</code>.</td>
+</tr>
+<tr>
+<td><code>data-blep-name</code>, <code>data-blep-icon</code></td>
+<td>a link or element</td>
+<td>The name and cover the console shows.</td>
+</tr>
+<tr>
+<td><code>data-blep=&quot;off&quot;</code></td>
+<td>a <code>.pkg</code> link</td>
+<td>No button.</td>
+</tr>
+<tr>
+<td><code>data-blep-all</code></td>
+<td>a <code>&lt;button&gt;</code></td>
+<td>Installs every package on the page that is not installed yet.</td>
+</tr>
+</tbody>
+</table></div>
+<p>On every button blep sets <code>data-blep-state</code> (<code>idle</code>, <code>checking</code>, <code>queued</code>,
+<code>starting</code>, <code>downloading</code>, <code>installing</code>, <code>done</code>, <code>handed</code>, <code>refused</code>,
+<code>failed</code>, <code>captcha</code>, <code>waiting</code>, <code>unreachable</code>, <code>lost</code> when blep stopped
+answering, and <code>link</code> where the page can reach blep neither
+by call nor by image: a tap then opens blep's install page) and the CSS variable <code>--blep-progress</code> (<code>0%</code> to
+<code>100%</code>), and fires <code>blep:state</code> on the link or element with
+<code>detail = {state, text, detail, job}</code>. <code>window.Blep</code> has <code>version</code>, <code>base</code>,
+<code>install(url, {name, icon})</code> and <code>enhance(root)</code>.</p>
+<h2 id="plain-links-over-tcp">Plain links over TCP<a class="at" href="#plain-links-over-tcp" aria-label="Link to this part">#</a></h2>
+<p>The first bytes of a connection decide the protocol: a link (<code>http:</code> or
+<code>https:</code>, any case) means plain mode, anything else is HTTP. Send links,
+one per line; each line gets one reply after the check:</p>
+<pre><code>OK &lt;id&gt;
+ERR &lt;reason&gt;
+</code></pre>
+<pre><code class="language-sh">echo http://nas.local/PS5/game.pkg | nc 192.168.1.50 2537
+</code></pre>
+<p>The connection closes 300 ms after the last whole line, so this returns at
+once. A last line without a newline is taken when the client closes its
+side or after 2 s. Up to 64 links per connection. A refused link is also
+shown on the TV.</p>
+<h2 id="what-makes-a-link-installable">What makes a link installable<a class="at" href="#what-makes-a-link-installable" aria-label="Link to this part">#</a></h2>
+<ul>
+<li>The console must reach it: a LAN address or a public server, not
+<code>localhost</code> on another machine.</li>
+<li>No login or cookies: the console cannot sign in. Use a share link or a
+token in the URL.</li>
+<li>The server must answer <code>Range</code> requests (most do): the console reads a
+package in pieces.</li>
+<li>It must be the file itself, not a page that leads to it.</li>
+</ul>
+<h2 id="routes-and-the-relay">Routes and the relay<a class="at" href="#routes-and-the-relay" aria-label="Link to this part">#</a></h2>
+<p>Measured on firmware 4.03: the console's downloader fetches <code>http://</code> and
+<code>https://</code> links itself and follows redirects, but it appends
+<code>?&amp;product=0287&amp;serverIpAddr=…&amp;r=…</code> to every request, the redirect target
+included. A signed link then fails (HTTP 403). So:</p>
+<ul>
+<li><strong>direct</strong>: links without a query that do not redirect go straight to the
+console's downloader, with the system's own certificate checks.</li>
+<li><strong>relay</strong>: links with a query, or that redirect (the check finds out),
+are downloaded by the console from
+<code>http://127.0.0.1:2537/relay/&lt;link in base64url&gt;/package.pkg</code>; blep fetches
+the requested ranges from the original link and passes them on.</li>
+<li>A <strong>Real-Debrid link</strong> goes through the relay too when the fast relay
+can serve it from a window (below); otherwise it stays direct.</li>
+<li><code>&quot;route&quot;: &quot;direct&quot;</code> always means direct, and <code>&quot;route&quot;: &quot;relay&quot;</code> the relay.</li>
+</ul>
+<p>A download belongs to the console, not to blep. A direct one goes on when blep
+ends, and after a restart of the console it goes on by itself, close to where
+it was, without blep (measured). A relayed one needs blep for its bytes: it
+goes on when blep runs again, since its address holds the original link.</p>
+<h3 id="the-fast-relay">The fast relay<a class="at" href="#the-fast-relay" aria-label="Link to this part">#</a></h3>
+<p>Measured on a console (firmware 4.03, a Real-Debrid server 62 ms away): the
+installer alone downloads at 9.2 to 9.5 MB/s, because the console gives a
+connection a small receive buffer; the console's HTTP library, which the
+relay used until 0.6, reaches 1.9 MB/s. blep's own client (raw sockets with
+a 512 KB receive buffer, TLS by mbedTLS with the certificate checked
+against built-in roots) reaches 7 to 8 MB/s on one connection and, in a
+rehearsal on the console, 49 MB/s on twelve.</p>
+<p>The installer keeps driving: it asks the relay for the package in requests
+of 18 MiB (PS5 packages) or 16 MiB (PS4 packages), two at a time, and
+installs while it downloads. From 0.7.0 the relay answers each request in
+the first of these ways that works:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th></th>
+<th>How</th>
+<th>Speed (measured, same line)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>window</strong></td>
+<td>blep fetches ahead of the installer: blocks of half a request (9 or 8 MiB), each on a connection of its own, up to 12 at once (one fewer than Real-Debrid's <code>chunks</code> allows), into at most 12 buffers in RAM. The installer's requests are answered from those in order.</td>
+<td>49 MB/s in the rehearsal</td>
+</tr>
+<tr>
+<td><strong>plain</strong></td>
+<td>one connection of blep's own for exactly the bytes of one request</td>
+<td>about 12 MB/s (two requests at a time)</td>
+</tr>
+<tr>
+<td><strong>hand-back</strong></td>
+<td><code>302</code> to the link itself: the installer fetches that range, and every later one on that connection of its own, from the link</td>
+<td>9.5 MB/s (direct)</td>
+</tr>
+<tr>
+<td><strong>legacy</strong></td>
+<td>the console's HTTP library, as before 0.7.0</td>
+<td>1.9 MB/s</td>
+</tr>
+</tbody>
+</table></div>
+<p>Which links start where:</p>
+<ul>
+<li>A Real-Debrid link (no query, no redirect) starts on <strong>window</strong> if a
+probe through blep's own client passes: the first 64 KiB are asked for
+and the answer must be a <code>206</code> for exactly that range with the size the
+check saw, from a server on the internet, for a file of at least 256 MiB,
+and Real-Debrid must allow at least 4 connections. If not, the link stays
+<strong>direct</strong>, as before.</li>
+<li>A link that was relayed before (a query, or a redirect) starts on
+<strong>window</strong> when the file has at least 256 MiB (with 6 connections, since
+nothing says how many the server allows), else on <strong>plain</strong>. Its redirect
+is followed again when the target stops answering.</li>
+<li>A link to a server on the user's own network, a link whose server's
+certificate blep's client refuses, and every link while blep's TLS client
+cannot be used, are relayed the legacy way.</li>
+<li>Small requests (the installer's probes, the file's last 11 MiB, a PS4
+package's irregular first request) are answered plain; the first 64 KiB
+and up to three more ranges of at most 64 KiB are kept per link and
+answered from memory when asked again.</li>
+</ul>
+<p>A link moves down when a rung fails, for ten minutes, and never to
+something slower than it had without blep:</p>
+<ul>
+<li>A window that fails (a block failed five times in a row, the server
+refuses the connections, the installer does not read in order) leaves
+the link on plain.</li>
+<li>Plain fails when a request cannot be opened in three tries, or when the
+server cuts three bodies in a row. Then a link the installer can fetch
+itself is handed back to it; only a link it cannot fetch (a query, a
+redirect), or one that was sent with <code>&quot;route&quot;: &quot;relay&quot;</code>, goes to the
+legacy relay. The same holds for a single request the fast relay cannot
+serve (no plain connection free, no memory): a <code>302</code> for the first
+kind of link, the legacy relay for the second.</li>
+<li>A rate guard watches both fast rungs of a link that can be handed back:
+a window that delivered under 10 MB/s for 30 s while the installer
+waited for bytes, or plain connections that brought under half of that
+each over 30 s of waiting for the server, hand the link back. (A link
+that cannot be handed back is not judged: the rung below would only be
+slower.)</li>
+<li>Of the hoster links that are sent at the same time, four get a window;
+the others stay direct, as without blep, because sharing two plain
+connections would be slower than the installer alone.</li>
+</ul>
+<p><strong>One file, never two.</strong> The probe notes the file's size and its <code>ETag</code>
+and <code>Last-Modified</code>. Every later answer must be a <code>206</code> for exactly the
+range asked, name the same size, and carry the same validators; one that
+the probe saw and that is missing later counts as changed. When an answer
+fails that test, no byte of it is passed on, and that download is over:
+what the installer already has is the old file's, so neither a redirect to
+the link nor the legacy relay may finish it. Every further request for
+the link is answered <code>502</code> until its job has ended (it fails; send the
+link again to start over). A response that merely cannot be completed
+(a connection broke) ends short, and the installer asks for the rest from
+the first missing byte (measured).</p>
+<p><strong>Memory and traffic.</strong> A window never holds more than its 12 blocks:
+108 MiB for a PS5 package, 96 MiB for a PS4 package. All windows together
+never hold more than 216 MiB: every buffer is counted before it is mapped,
+and 12 slots and 12 connections are shared (two installs get 6 each, four
+get 3). When another window starts, the ones that run give their highest
+blocks up at once to make room. Nothing is written to disk. blep never
+runs ahead of the installer by more than its window, and it follows the
+installer:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>The installer…</th>
+<th>blep</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>reads slower than the line</td>
+<td>the window fills, then fetching follows the installer's rate</td>
+</tr>
+<tr>
+<td>stops reading (connections open)</td>
+<td>no request after the window is full; 10 s after the last byte went into the installer's sockets the window is parked: connections closed, memory freed but for the blocks under the responses that hang (at most two); it goes on, without fetching those again, when the installer reads again</td>
+</tr>
+<tr>
+<td>closes its connections (cancel)</td>
+<td>nothing new at once; connections closed after 1 s, memory freed after 5 s, the window gone after 15 s</td>
+</tr>
+<tr>
+<td>finishes a request and asks nothing more</td>
+<td>fetching stops after 3 s; the window is gone after 15 s</td>
+</tr>
+<tr>
+<td>the job ends, fails or is cancelled</td>
+<td>everything goes at once</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>GET /api/fast</code> shows what is held right now (diagnostic; fields may be
+added):</p>
+<pre><code class="language-json">{&quot;fast&quot;: {&quot;windows&quot;: 1, &quot;workers&quot;: 12, &quot;connections&quot;: 12, &quot;mapped&quot;: 100663296,
+          &quot;reserved&quot;: 100663296, &quot;cached&quot;: 131072, &quot;plain&quot;: 0,
+          &quot;handshakes&quot;: 1, &quot;handshakes_peak&quot;: 3,
+          &quot;links&quot;: [{&quot;host&quot;: &quot;22-4.download.real-debrid.com&quot;, &quot;total&quot;: 2228944896,
+                     &quot;mode&quot;: &quot;window&quot;, &quot;conns&quot;: 32, &quot;hand_back&quot;: true,
+                     &quot;plain_bytes&quot;: 19005440,
+                     &quot;window_bytes&quot;: 905969664,
+                     &quot;window&quot;: {&quot;id&quot;: 1, &quot;state&quot;: &quot;running&quot;, &quot;block&quot;: 8388608,
+                                &quot;requests&quot;: 2, &quot;waiting&quot;: 0, &quot;sending&quot;: 1, &quot;quiet_ms&quot;: 3,
+                                &quot;slots&quot;: 12, &quot;workers&quot;: 12, &quot;in_use&quot;: 12,
+                                &quot;mapped&quot;: 100663296, &quot;next&quot;: 1027604480,
+                                &quot;fetched&quot;: 1004535808, &quot;delivered&quot;: 905969664,
+                                &quot;connections&quot;: 124, &quot;waits&quot;: 310, &quot;retries&quot;: 0,
+                                &quot;stalls&quot;: 0, &quot;rescues&quot;: 0, &quot;refused&quot;: 0, &quot;parks&quot;: 0,
+                                &quot;jumps&quot;: 0, &quot;holes&quot;: 0}}]}}
+</code></pre>
+<p><code>mapped</code> is the RAM the windows hold and <code>reserved</code> the number that is kept
+under 216 MiB (it also counts buffers being mapped or given back at this
+moment); <code>connections</code> is what the windows have open to servers. A link's
+<code>mode</code> is <code>window</code>, <code>plain</code>, <code>hand-back</code>, <code>legacy</code> or <code>changed</code>, and
+<code>hand_back</code> says whether it may be given back to the installer; a window's <code>requests</code> are the installer's requests it is
+answering, of which <code>waiting</code> wait for bytes and <code>sending</code> are handing
+bytes to the installer, and <code>quiet_ms</code> is how long ago the installer last
+took a byte. It never shows a link's address, only its host. The kernel log has a line
+per window when it starts and ends, with its counters, and one every ten
+seconds while it runs.</p>
+<p><strong>Certificates.</strong> The fast relay reads <code>https://</code> through blep's own
+client, which accepts a server only when its certificate chains to a
+built-in root and names the host (<a href="#how-the-token-is-protected">as for Real-Debrid</a>).
+The legacy relay fetches through the console's own HTTP library, which a
+payload cannot give the console's trusted roots: there, relayed HTTPS keeps
+a download private and checks the host name, but does not prove the server
+is genuine. Direct downloads use the system's own checks.</p>
+<h2 id="limits">Limits<a class="at" href="#limits" aria-label="Link to this part">#</a></h2>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Links per request</td>
+<td>16</td>
+</tr>
+<tr>
+<td>Links per plain connection</td>
+<td>64</td>
+</tr>
+<tr>
+<td>Jobs kept</td>
+<td>32 (finished ones are dropped first)</td>
+</tr>
+<tr>
+<td>Request body</td>
+<td>64 KiB</td>
+</tr>
+<tr>
+<td>Request head</td>
+<td>8 KiB</td>
+</tr>
+<tr>
+<td>Link length</td>
+<td>2047 bytes</td>
+</tr>
+<tr>
+<td>File server: a folder's list</td>
+<td>4 MiB read, 5000 entries, 1 MiB of names and addresses; <code>truncated</code> says that there was more</td>
+</tr>
+<tr>
+<td>File server: questions at once</td>
+<td>3, of which 2 for single packages</td>
+</tr>
+<tr>
+<td>Log</td>
+<td>64 KiB</td>
+</tr>
+<tr>
+<td>Fast relay: RAM</td>
+<td>12 blocks: 108 MiB (PS5 package), 96 MiB (PS4 package); never more than 216 MiB over all windows</td>
+</tr>
+<tr>
+<td>Fast relay: connections to servers</td>
+<td>12 for windows, 2 for plain requests</td>
+</tr>
+<tr>
+<td>Fast relay: windows at once</td>
+<td>4 (further hoster links stay direct)</td>
+</tr>
+<tr>
+<td>Fast relay: links known at once</td>
+<td>16</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="browsers-cors-and-trust">Browsers, CORS and trust<a class="at" href="#browsers-cors-and-trust" aria-label="Link to this part">#</a></h2>
+<p>Every response carries <code>Access-Control-Allow-Origin: *</code>, so pages on other
+origins can call the API. The exceptions are the settings, the log and your
+file server: they are <a href="#for-bleps-own-page">for blep's own page</a>.</p>
+<p>From an <code>http://</code> page (a NAS, a file server, a host on your network),
+<code>fetch</code> to blep works in every current browser, the PS5's included.</p>
+<p>From an <code>https://</code> page, a call to <code>http://</code> is mixed content. Measured in
+the PS5's own browser (firmware 4.03, <code>AppleWebKit/605.1.15 … Version/14.0</code>), from an <code>https://</code> page to <code>http://127.0.0.1:2537</code>:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fetch</code> (also with <code>mode: &quot;no-cors&quot;</code>), <code>XMLHttpRequest</code></td>
+<td>Blocked: <code>Not allowed to request resource</code></td>
+</tr>
+<tr>
+<td><code>&lt;script src&gt;</code></td>
+<td>Blocked</td>
+</tr>
+<tr>
+<td><code>&lt;img src&gt;</code></td>
+<td>Loads</td>
+</tr>
+<tr>
+<td>Opening the URL (a link, <code>location.href</code>)</td>
+<td>Works</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>localhost</code> behaves like <code>127.0.0.1</code>. So an <code>https://</code> page installs with an
+image (<a href="#install-from-a-url"><code>as=image</code></a>) or by opening
+<a href="#the-install-page-get-install"><code>/install</code></a>. Desktop browsers block the
+<code>fetch</code> too (Chrome asks for local network permission), and most of them
+upgrade such image requests to <code>https://</code>, which blep does not serve: there
+only the link works, or a call from your own server.</p>
+<p>There is no authentication. Anyone on your network can send links, and a web
+page can open an install link or load one as an image, just as anyone on it
+can send code to the payload loader on port 9021. With a debrid token set,
+they can also install hoster links through your account; no answer gives
+the token back, and it only leaves the console for Real-Debrid's API over a
+connection whose certificate blep checked
+(<a href="#how-the-token-is-protected">how</a>). blep runs only while you have it
+started.</p>
+<h2 id="compatibility">Compatibility<a class="at" href="#compatibility" aria-label="Link to this part">#</a></h2>
+<p><code>api</code> stays 1 while changes only add: new fields, new endpoints, new codes,
+new <code>features</code>. Clients must ignore fields they do not know.</p>
+<p class="source">This page as <a href="api.md">text</a>, or <a href="https://github.com/kemalsanli/blep/blob/main/docs/API.md">on GitHub</a>, where you can suggest a change.</p>
+</main></div>
+<footer><p>blep is free software (GPL, version 3 or later); the standard is for everybody. Not made or endorsed by Sony. PlayStation and PS5 are trademarks of Sony Interactive Entertainment. Install only what you have a right to: homebrew, and copies of what you own.</p></footer>
+</body>
+</html>
