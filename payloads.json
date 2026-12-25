@@ -5,14 +5,14 @@
     {
       "id": "blep",
       "name": "blep",
-      "filename": "blep_v0.12.0.elf",
-      "url": "https://github.com/kemalsanli/blep/releases/download/v0.12.0/blep_v0.12.0.elf",
+      "filename": "blep_v0.12.1.elf",
+      "url": "https://github.com/kemalsanli/blep/releases/download/v0.12.1/blep_v0.12.1.elf",
       "source": "https://github.com/kemalsanli/blep/releases",
       "description": "Installs PKG files from a link: from your phone, your file server or the TV. Web page on port 2537. Needs kstuff for fake packages.",
-      "last_update": "2026-12-24",
-      "version": "v0.12.0",
+      "last_update": "2026-12-25",
+      "version": "v0.12.1",
       "category": "Utilities & Tools",
-      "checksum": "9c57ce5c3504c6630a0f9a06b9d46ba1b03c6284373c8c430427eeac8bebd940",
+      "checksum": "0ecef787d9dce7cc27f546834a0def30d5d5c3d76979e9b355b4e83c27c2cf3e",
       "author": "Kemal Sanlı",
       "icon_key": "blep"
     }
