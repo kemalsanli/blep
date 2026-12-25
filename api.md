@@ -50,7 +50,7 @@ the install starts at once and the page shows its progress.
 blep has no discovery of its own yet. Give the console a fixed address in
 your router (a DHCP reservation), or a name in your local DNS (Pi-hole,
 your router), and use that everywhere. The start notification on the TV
-shows the address: *blep 0.12.0 ready: http://192.168.1.50:2537*.
+shows the address: *blep 0.12.1 ready: http://192.168.1.50:2537*.
 
 A script can also find consoles by asking `GET /api` on port 2537 of each
 address in the local subnet; blep answers with `"name":"blep"`.
@@ -58,7 +58,7 @@ address in the local subnet; blep answers with `"name":"blep"`.
 ## Is blep running? `GET /api`
 
 ```json
-{"name":"blep","version":"0.12.0","api":1,"address":"http://192.168.1.50:2537",
+{"name":"blep","version":"0.12.1","api":1,"address":"http://192.168.1.50:2537",
  "features":["install-page","job","error-codes","icon","openapi","blep-js","notify",
              "get-install","favicon","debrid","verified-tls","fast-relay","clock-sync",
              "browser-fix","captcha","cancel","media-tile","installed",
@@ -364,7 +364,7 @@ The kernel's log is gone after a crash. blep keeps a short record of its own in
 `/data/blep/log`, also behind **Log** at the end of its page:
 
 ```
-2026-12-23 20:13:40 blep 0.12.0 started, firmware 4.03
+2026-12-23 20:13:40 blep 0.12.1 started, firmware 4.03
 2026-12-23 20:13:58 job 1: Astro Explorer, 10.31 GB from nas.local, direct
 2026-12-23 20:16:41 job 1 installed
 2026-12-23 20:18:02 refused a link to nas.local: the server answered HTTP 404

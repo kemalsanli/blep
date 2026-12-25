@@ -61,11 +61,11 @@ the install starts at once and the page shows its progress.</p>
 <p>blep has no discovery of its own yet. Give the console a fixed address in
 your router (a DHCP reservation), or a name in your local DNS (Pi-hole,
 your router), and use that everywhere. The start notification on the TV
-shows the address: <em>blep 0.12.0 ready: http://192.168.1.50:2537</em>.</p>
+shows the address: <em>blep 0.12.1 ready: http://192.168.1.50:2537</em>.</p>
 <p>A script can also find consoles by asking <code>GET /api</code> on port 2537 of each
 address in the local subnet; blep answers with <code>&quot;name&quot;:&quot;blep&quot;</code>.</p>
 <h2 id="is-blep-running-get-api">Is blep running? <code>GET /api</code><a class="at" href="#is-blep-running-get-api" aria-label="Link to this part">#</a></h2>
-<pre><code class="language-json">{&quot;name&quot;:&quot;blep&quot;,&quot;version&quot;:&quot;0.12.0&quot;,&quot;api&quot;:1,&quot;address&quot;:&quot;http://192.168.1.50:2537&quot;,
+<pre><code class="language-json">{&quot;name&quot;:&quot;blep&quot;,&quot;version&quot;:&quot;0.12.1&quot;,&quot;api&quot;:1,&quot;address&quot;:&quot;http://192.168.1.50:2537&quot;,
  &quot;features&quot;:[&quot;install-page&quot;,&quot;job&quot;,&quot;error-codes&quot;,&quot;icon&quot;,&quot;openapi&quot;,&quot;blep-js&quot;,&quot;notify&quot;,
              &quot;get-install&quot;,&quot;favicon&quot;,&quot;debrid&quot;,&quot;verified-tls&quot;,&quot;fast-relay&quot;,&quot;clock-sync&quot;,
              &quot;browser-fix&quot;,&quot;captcha&quot;,&quot;cancel&quot;,&quot;media-tile&quot;,&quot;installed&quot;,
@@ -610,7 +610,7 @@ answer is enough: servers are not compared with each other.</p>
 <h2 id="what-went-wrong-get-apilog">What went wrong: <code>GET /api/log</code><a class="at" href="#what-went-wrong-get-apilog" aria-label="Link to this part">#</a></h2>
 <p>The kernel's log is gone after a crash. blep keeps a short record of its own in
 <code>/data/blep/log</code>, also behind <strong>Log</strong> at the end of its page:</p>
-<pre><code>2026-12-23 20:13:40 blep 0.12.0 started, firmware 4.03
+<pre><code>2026-12-23 20:13:40 blep 0.12.1 started, firmware 4.03
 2026-12-23 20:13:58 job 1: Astro Explorer, 10.31 GB from nas.local, direct
 2026-12-23 20:16:41 job 1 installed
 2026-12-23 20:18:02 refused a link to nas.local: the server answered HTTP 404

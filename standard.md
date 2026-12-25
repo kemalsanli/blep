@@ -92,7 +92,7 @@ keypad), over plain HTTP. In the console's own browser its address is
 1. **Is it there?** `GET /api` answers
 
    ```json
-   { "name": "blep", "version": "0.12.0", "api": 1, "features": ["job", "error-codes"] }
+   { "name": "blep", "version": "0.12.1", "api": 1, "features": ["job", "error-codes"] }
    ```
 
 2. **Send.** `POST /api/install`, with `Content-Type: application/json` and a
